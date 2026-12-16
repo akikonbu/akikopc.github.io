@@ -1,151 +1,41 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ブログ</title>
-
-    <link rel="stylesheet" href="https://akikopc.f5.si/style.css">
-
-    <style>
-        .blog-container {
-            max-width: 900px;
-            margin: 30px auto;
-            padding: 0 20px;
-        }
-
-        .blog-search {
-            display: flex;
-            gap: 8px;
-            margin: 20px 0;
-        }
-
-        .blog-search input,
-        .blog-search select {
-            padding: 10px;
-            border: 1px solid #ccc;
-            border-radius: 4px;
-            font-size: 15px;
-        }
-
-        .blog-search input {
-            flex: 1;
-            min-width: 0;
-        }
-
-        .blog-list {
-            display: grid;
-            gap: 15px;
-        }
-
-        .blog-card {
-            padding: 18px;
-            border: 1px solid #ddd;
-            border-radius: 5px;
-            background: #fff;
-        }
-
-        .blog-card h3 {
-            margin: 8px 0;
-        }
-
-        .blog-card a {
-            color: #2863a0;
-            text-decoration: none;
-        }
-
-        .blog-card a:hover {
-            text-decoration: underline;
-        }
-
-        .blog-date {
-            color: #888;
-            font-size: 13px;
-        }
-
-        .blog-category {
-            display: inline-block;
-            padding: 3px 8px;
-            background: #eee;
-            border-radius: 3px;
-            font-size: 12px;
-        }
-
-        #result-count {
-            color: #777;
-            font-size: 14px;
-            margin-bottom: 15px;
-        }
-
-        @media(max-width: 600px) {
-            .blog-search {
-                flex-direction: column;
-            }
-        }
-    </style>
+    <title>リンク集</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="images/icon.png" type="image/png">
 </head>
-
 <body>
 
 <header>
-    <h1>パソコン部（こんぶ）</h1>
-
+    <h1>その他</h1>
     <nav>
-        <a href="https://akikopc.f5.si/">　ホーム　</a>
-        <a href="https://akikopc.f5.si/">　活動内容　</a>
-        <a href="https://akikopc.f5.si/">　使用機器　</a>
-        <a href="https://akikopc.f5.si/">　その他　</a>
-    </nav>
+        <a href="index.html">　ホーム　</a>
+        <a href="activities.html">　活動内容　</a>
+        <a href="spec.html">　使用機器　</a>
+        <a href="links.html">　外部リンク　</a>
+        <a href="other.html">　その他　</a>
+     </nav>
 </header>
-
-<main class="blog-container">
-
-    <h2>Blog - ブログ</h2>
-
-    <p>
-        パソコン部の日常や制作物、活動記録などを紹介します。
-    </p>
-
-    <h2>記事を検索</h2>
-
-    <div class="blog-search">
-        <input
-            type="search"
-            id="search-input"
-            placeholder="キーワードを入力..."
-            aria-label="記事を検索"
-        >
-
-        <select id="category-filter" aria-label="カテゴリ">
-            <option value="">すべてのカテゴリ</option>
-            <option value="活動報告">活動報告</option>
-            <option value="制作">制作</option>
-            <option value="お知らせ">お知らせ</option>
-            <option value="技術">技術</option>
-        </select>
-    </div>
-
-    <h2>記事一覧</h2>
-
-    <p id="result-count"></p>
-
-    <div id="blog-list" class="blog-list">
-    </div>
-
-    <p id="no-result" hidden>
-        該当する記事が見つかりませんでした。
-    </p>
+<main>
+   <h1>外部リンク</h1>
+   <p><a href="http://www.akiko-h.akita-pref.ed.jp">学校のホームページ</a><br>学校のホームページです、特に何もないです。</p>
+   <p><a href="https://blog.akikopc.f5.si">Akikonbu Blog</a><br>秋工パソコン部のブログページです。あまり多くは書きませんが、どうぞよろしくお願いします。</p>
+   <p><a href="https://akikopc.f5.si/tools/mytube.html">MyTube</a><br>Youtubeの非公式クライアントです。性能は程々です。</p>
+   <p><a href="https://bbs-akikopc.pages.dev">AkikoPC BBS</a><br>学校祭用の簡易掲示板です。動作試験中です。少しづつ書いていただければ幸いです。</p>
+   <p><a href="https://akikopc.f5.si/tools/gitdeploy.html">GitDeploy</a><br>GitHubにZIPやフォルダーでアップロードできるようにするツールです。</p>
+   <p><a href="https://akikopc.f5.si/tools/wasmcad.html">Wasm 3D-CAD</a><br>Webの3D CADツールです。stlでの書き出しが可能です。ログイン不要、Tinkercadより軽量。</p>
+<!--
+   <p><a href="https://">title</a><br>Exprain</p>
+-->
 
 </main>
 
 <footer>
-    <p>© 2026 秋田工業高校パソコン部</p>
-    <a href="https://akikopc.f5.si/">ホームページへ戻る</a>
+    <p>&copy; 2026 秋田工業高校パソコン部</p>
 </footer>
 
-<script src="https://akikopc.f5.si/script.js" defer></script>
-<script src="blog.js" defer></script>
-
+<script src="script.js"></script>
 </body>
 </html>
