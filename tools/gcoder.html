@@ -1,0 +1,3644 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gcoder — WASM 3D Slicer & Support Generator</title>
+  <style>
+    :root {
+      --bg-0: #0c0f14;
+      --bg-1: #131820;
+      --bg-2: #1a212c;
+      --bg-3: #232c3b;
+      --border: #2a3444;
+      --border-hi: #3a485e;
+      --text-0: #f1f5f9;
+      --text-1: #cbd5e1;
+      --text-2: #8a99ad;
+      --accent: #38bdf8;
+      --accent-dim: rgba(56, 189, 248, 0.16);
+      --orange: #fb923c;
+      --green: #34d399;
+      --lime: #a3e635;
+      --red: #f87171;
+      --yellow: #facc15;
+      --purple: #a78bfa;
+      --radius: 8px;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg-0); color: var(--text-0);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      font-size: 13px; line-height: 1.45;
+    }
+
+    /* Layout */
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      grid-template-columns: 350px 1fr 310px;
+      grid-template-areas:
+        "header header header"
+        "left   center right";
+      height: 100vh; width: 100vw;
+    }
+
+    /* Header */
+    .topbar {
+      grid-area: header;
+      min-height: 52px;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 14px; gap: 12px;
+      background: var(--bg-1);
+      border-bottom: 1px solid var(--border);
+      z-index: 10;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 700; font-size: 16px; letter-spacing: 0.4px;
+    }
+    .brand-logo {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      display: grid; place-items: center;
+      font-weight: 800; color: #fff; font-size: 15px;
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+    }
+    .wasm-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 3px 9px; border-radius: 999px;
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: var(--green); font-size: 11px; font-weight: 600;
+    }
+    .wasm-pill.err {
+      background: rgba(248, 113, 113, 0.15);
+      border-color: rgba(248, 113, 113, 0.4);
+      color: var(--red);
+    }
+    .wasm-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: currentColor;
+    }
+
+    .topbar-actions {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 6px 12px; border-radius: 6px;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-2); color: var(--text-0);
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: all 0.15s ease; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--bg-3); border-color: var(--accent); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      border-color: #38bdf8; color: #fff;
+      box-shadow: 0 2px 10px rgba(14, 165, 233, 0.3);
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); border-color: #7dd3fc; }
+    .btn-success {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: #34d399; color: #fff;
+    }
+    .btn-success:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn-sm { padding: 4px 8px; font-size: 11px; }
+    .btn-active {
+      background: var(--accent-dim); border-color: var(--accent); color: var(--accent);
+    }
+
+    /* Sidebars */
+    .sidebar-left {
+      grid-area: left;
+      background: var(--bg-1);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .sidebar-right {
+      grid-area: right;
+      background: var(--bg-1);
+      border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+
+    .tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-0);
+    }
+    .tab-btn {
+      padding: 9px 4px; border: none; background: transparent;
+      color: var(--text-2); font-size: 11px; font-weight: 600;
+      cursor: pointer; border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { color: var(--text-0); }
+    .tab-btn.active {
+      color: var(--accent); border-bottom-color: var(--accent);
+      background: var(--bg-1);
+    }
+
+    .panel-scroll {
+      flex: 1; overflow-y: auto; padding: 12px;
+      scrollbar-width: thin; scrollbar-color: var(--border-hi) transparent;
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+
+    .section {
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 11px; margin-bottom: 10px;
+    }
+    .section-title {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.6px; color: var(--text-2);
+      margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;
+    }
+
+    .field { margin-bottom: 8px; }
+    .field:last-child { margin-bottom: 0; }
+    .field-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 4px;
+    }
+    .field label { font-size: 12px; color: var(--text-1); }
+    .field-hint { font-size: 10.5px; color: var(--text-2); margin-top: 2px; }
+    .val-badge {
+      font-family: var(--font-mono); font-size: 11px;
+      color: var(--accent); font-weight: 600;
+    }
+
+    select, input[type="number"], input[type="text"], textarea {
+      width: 100%; padding: 5px 8px; border-radius: 5px;
+      border: 1px solid var(--border-hi);
+      background: var(--bg-0); color: var(--text-0);
+      font-size: 12px; font-family: inherit;
+    }
+    select:focus, input:focus, textarea:focus {
+      outline: none; border-color: var(--accent);
+    }
+    textarea { font-family: var(--font-mono); font-size: 11px; resize: vertical; }
+    input[type="range"] {
+      width: 100%; accent-color: var(--accent); cursor: pointer;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 4px 0;
+    }
+    .switch {
+      position: relative; width: 34px; height: 18px; display: inline-block;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; background: var(--bg-0);
+      border: 1px solid var(--border-hi); border-radius: 999px;
+      cursor: pointer; transition: 0.18s;
+    }
+    .slider::before {
+      content: ""; position: absolute; left: 2px; top: 2px;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--text-2); transition: 0.18s;
+    }
+    .switch input:checked + .slider {
+      background: var(--accent-dim); border-color: var(--accent);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(16px); background: var(--accent);
+    }
+
+    /* Viewport */
+    .viewport-wrap {
+      grid-area: center; position: relative;
+      background: radial-gradient(circle at 50% 35%, #161d28 0%, #0b0e13 100%);
+      overflow: hidden;
+    }
+    #glCanvas {
+      width: 100%; height: 100%; display: block; cursor: grab;
+    }
+    #glCanvas:active { cursor: grabbing; }
+
+    .vp-overlay-top {
+      position: absolute; top: 12px; left: 12px; right: 12px;
+      display: flex; align-items: flex-start; justify-content: space-between;
+      pointer-events: none; gap: 10px;
+    }
+    .vp-overlay-top > * { pointer-events: auto; }
+
+    .mode-switch {
+      display: inline-flex; background: rgba(19, 24, 32, 0.88);
+      border: 1px solid var(--border-hi); border-radius: 7px; padding: 3px;
+      backdrop-filter: blur(8px);
+    }
+    .mode-btn {
+      border: none; background: transparent; color: var(--text-2);
+      padding: 5px 11px; border-radius: 5px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: 0.15s;
+    }
+    .mode-btn.active { background: var(--accent); color: #06121f; }
+
+    .vp-info-card {
+      background: rgba(19, 24, 32, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 7px; padding: 7px 11px;
+      backdrop-filter: blur(8px);
+      font-size: 11px; color: var(--text-1);
+    }
+    .warn-banner {
+      margin-top: 4px; color: var(--red); font-weight: 600;
+    }
+
+    /* Layer scrubber on right side of viewport */
+    .layer-bar {
+      position: absolute; right: 14px; top: 64px; bottom: 56px;
+      width: 54px; display: flex; flex-direction: column; align-items: center;
+      background: rgba(19, 24, 32, 0.86);
+      border: 1px solid var(--border-hi); border-radius: 8px;
+      padding: 8px 4px; gap: 6px; backdrop-filter: blur(8px);
+    }
+    .layer-bar.hidden { display: none; }
+    .layer-num {
+      font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+      color: var(--accent); text-align: center;
+    }
+    .layer-z {
+      font-family: var(--font-mono); font-size: 10px; color: var(--text-2);
+    }
+    .v-slider-wrap {
+      flex: 1; display: flex; align-items: center; justify-content: center;
+      width: 100%; overflow: hidden;
+    }
+    input[type="range"].vertical {
+      writing-mode: vertical-lr; direction: rtl;
+      width: 24px; height: 100%; margin: 0;
+    }
+
+    /* Bottom Legend / Controls */
+    .vp-bottom {
+      position: absolute; left: 12px; right: 80px; bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      pointer-events: none; gap: 10px; flex-wrap: wrap;
+    }
+    .vp-bottom > * { pointer-events: auto; }
+    .legend {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: rgba(19, 24, 32, 0.86);
+      border: 1px solid var(--border); border-radius: 7px;
+      padding: 6px 10px; backdrop-filter: blur(8px);
+      font-size: 11px;
+    }
+    .leg-item { display: inline-flex; align-items: center; gap: 5px; }
+    .leg-swatch { width: 10px; height: 10px; border-radius: 2px; }
+
+    /* Dropzone overlay */
+    .drop-overlay {
+      position: absolute; inset: 0;
+      background: rgba(14, 165, 233, 0.14);
+      border: 3px dashed var(--accent);
+      display: none; place-items: center;
+      z-index: 30; pointer-events: none;
+    }
+    .drop-overlay.show { display: grid; }
+    .drop-box {
+      background: var(--bg-1); padding: 20px 30px; border-radius: 12px;
+      border: 1px solid var(--accent); font-size: 16px; font-weight: 700;
+    }
+
+    /* Progress toast */
+    .progress-bar-wrap {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      background: rgba(19, 24, 32, 0.95);
+      border: 1px solid var(--accent); border-radius: 10px;
+      padding: 16px 24px; min-width: 280px; z-index: 25;
+      display: none; text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    }
+    .progress-bar-wrap.show { display: block; }
+    .p-track {
+      height: 6px; background: var(--bg-0); border-radius: 999px;
+      overflow: hidden; margin-top: 10px;
+    }
+    .p-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.08s linear;
+    }
+
+    /* Right Panel: Stats + G-code */
+    .stat-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    }
+    .stat-card {
+      background: var(--bg-0); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px 9px;
+    }
+    .stat-k { font-size: 10.5px; color: var(--text-2); }
+    .stat-v {
+      font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+      color: var(--text-0); margin-top: 1px;
+    }
+    .gcode-preview {
+      font-family: var(--font-mono); font-size: 11px; line-height: 1.4;
+      background: var(--bg-0); border: 1px solid var(--border);
+      border-radius: 6px; padding: 8px;
+      height: 280px; overflow: auto; white-space: pre;
+      color: #a5f3fc;
+    }
+    .printer-spec-list {
+      font-size: 11px; color: var(--text-1); line-height: 1.6;
+    }
+    .printer-spec-list code {
+      font-family: var(--font-mono); color: var(--accent);
+      background: var(--bg-0); padding: 1px 4px; border-radius: 3px;
+    }
+
+    @media (max-width: 1100px) {
+      .app {
+        grid-template-columns: 300px 1fr 260px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">G</div>
+      <span>Gcoder</span>
+      <span id="wasmBadge" class="wasm-pill">
+        <span class="wasm-dot"></span>
+        <span id="wasmStatusText">WASM Initializing...</span>
+      </span>
+    </div>
+
+    <div class="topbar-actions">
+      <input type="file" id="stlFileInput" accept=".stl,.STL" style="display:none" />
+      <button class="btn" id="btnImportStl">STL インポート</button>
+      <select id="sampleSelect" style="width:auto; min-width:175px;">
+        <option value="">サンプルモデルを選択...</option>
+        <option value="arch">オーバーハング橋 (テスト用)</option>
+        <option value="bracket">T字ブラケット (段差サポート)</option>
+        <option value="cube">キャリブレーションキューブ 20mm</option>
+      </select>
+      <select id="brandQuickSelect" title="メーカー選択" style="width:auto; min-width:130px;"></select>
+      <select id="printerQuickSelect" title="プリンター機種選択" style="width:auto; min-width:185px;"></select>
+      <button class="btn btn-primary" id="btnSlice">スライス &amp; G-code 生成</button>
+      <button class="btn btn-success" id="btnDownload" disabled>G-code 保存 (.gcode)</button>
+    </div>
+  </header>
+
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar-left">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-printer">機種</button>
+      <button class="tab-btn" data-tab="tab-print">プリント</button>
+      <button class="tab-btn" data-tab="tab-support">サポート</button>
+      <button class="tab-btn" data-tab="tab-model">配置</button>
+    </div>
+
+    <div class="panel-scroll">
+      <!-- TAB 1: PRINTER & FILAMENT -->
+      <div id="tab-printer" class="tab-pane active">
+        <div class="section">
+          <div class="section-title">
+            <span>3Dプリンタ機種</span>
+            <span class="val-badge" id="printerCountBadge">0機種</span>
+          </div>
+          <div class="field">
+            <label>機種・メーカー検索</label>
+            <input type="text" id="printerSearch" placeholder="例: Ender, MK4, Voron, K1, V400..." />
+          </div>
+          <div class="field">
+            <label>1. メーカー (Brand)</label>
+            <select id="brandSelect"></select>
+          </div>
+          <div class="field">
+            <label>2. プリンター機種 (Model)</label>
+            <select id="printerSelect"></select>
+          </div>
+          <div class="grid-3" style="margin-top:8px;">
+            <div class="field">
+              <label>X / 直径</label>
+              <input type="number" id="bedX" min="50" max="1000" step="1" />
+            </div>
+            <div class="field">
+              <label>Y (mm)</label>
+              <input type="number" id="bedY" min="50" max="1000" step="1" />
+            </div>
+            <div class="field">
+              <label>Z (mm)</label>
+              <input type="number" id="bedZ" min="50" max="1000" step="1" />
+            </div>
+          </div>
+          <div class="grid-3" style="margin-top:6px;">
+            <div class="field">
+              <label>ベッド形状</label>
+              <select id="bedShape">
+                <option value="rect">長方形</option>
+                <option value="round">円形 (Delta)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>ファーム</label>
+              <select id="fwFlavor">
+                <option value="marlin">Marlin / Prusa</option>
+                <option value="klipper">Klipper</option>
+                <option value="reprap">RepRap</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>駆動方式</label>
+              <select id="driveType">
+                <option value="direct">Direct</option>
+                <option value="bowden">Bowden</option>
+              </select>
+            </div>
+          </div>
+          <div class="toggle-row" style="margin-top:6px;">
+            <label>原点をベッド中央 (0,0) にする</label>
+            <label class="switch">
+              <input type="checkbox" id="originCenter" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <label>自動ベッドレベリング (G29/Mesh)</label>
+            <label class="switch">
+              <input type="checkbox" id="enableAbl" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">フィラメント・温度</div>
+          <div class="field">
+            <label>材質プリセット</label>
+            <select id="filamentSelect">
+              <option value="pla">PLA (汎用・推奨 210℃ / 60℃)</option>
+              <option value="petg">PETG (高耐久 240℃ / 80℃)</option>
+              <option value="abs">ABS (耐熱 255℃ / 100℃)</option>
+              <option value="tpu">TPU (軟質 225℃ / 50℃)</option>
+            </select>
+          </div>
+          <div class="grid-2" style="margin-top:6px;">
+            <div class="field">
+              <label>ノズル温度 (℃)</label>
+              <input type="number" id="nozzleTemp" min="150" max="320" value="210" />
+            </div>
+            <div class="field">
+              <label>ベッド温度 (℃)</label>
+              <input type="number" id="bedTemp" min="0" max="130" value="60" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>冷却ファン (%)</label>
+              <input type="number" id="fanPercent" min="0" max="100" value="100" />
+            </div>
+            <div class="field">
+              <label>リトラクト (mm)</label>
+              <input type="number" id="retractDist" min="0" max="12" step="0.1" value="0.8" />
+            </div>
+          </div>
+          <div class="field">
+            <label>リトラクト速度 (mm/s)</label>
+            <input type="number" id="retractSpeed" min="10" max="100" value="35" />
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">カスタム Start / End G-code</div>
+          <div class="field">
+            <label>Start G-code</label>
+            <textarea id="startGcodeBox" rows="4"></textarea>
+          </div>
+          <div class="field">
+            <label>End G-code</label>
+            <textarea id="endGcodeBox" rows="4"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PRINT QUALITY -->
+      <div id="tab-print" class="tab-pane">
+        <div class="section">
+          <div class="section-title">積層・ノズル</div>
+          <div class="grid-2">
+            <div class="field">
+              <label>レイヤー高さ (mm)</label>
+              <select id="layerHeight">
+                <option value="0.12">0.12 mm (高精細)</option>
+                <option value="0.16">0.16 mm (高品質)</option>
+                <option value="0.20" selected>0.20 mm (標準)</option>
+                <option value="0.24">0.24 mm (高速)</option>
+                <option value="0.28">0.28 mm (ドラフト)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>ノズル径 (mm)</label>
+              <select id="nozzleDia">
+                <option value="0.2">0.2 mm</option>
+                <option value="0.4" selected>0.4 mm</option>
+                <option value="0.6">0.6 mm</option>
+                <option value="0.8">0.8 mm</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>外壁ループ数</label>
+              <input type="number" id="wallLoops" min="1" max="8" value="2" />
+            </div>
+            <div class="field">
+              <label>上下ソリッド層数</label>
+              <input type="number" id="solidLayers" min="1" max="10" value="3" />
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">インフィル</div>
+          <div class="field">
+            <div class="field-row">
+              <label>インフィル密度</label>
+              <span class="val-badge" id="infillVal">20%</span>
+            </div>
+            <input type="range" id="infillDensity" min="0" max="100" step="5" value="20" />
+          </div>
+          <div class="field">
+            <label>インフィルパターン</label>
+            <select id="infillPattern">
+              <option value="lines">交互ライン (±45°)</option>
+              <option value="grid">グリッド (格子)</option>
+              <option value="zigzag">ジグザグ (連続)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">速度 &amp; 密着補助</div>
+          <div class="grid-2">
+            <div class="field">
+              <label>プリント速度 (mm/s)</label>
+              <input type="number" id="printSpeed" min="15" max="350" value="80" />
+            </div>
+            <div class="field">
+              <label>1層目速度 (mm/s)</label>
+              <input type="number" id="firstSpeed" min="10" max="100" value="25" />
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>トラベル速度 (mm/s)</label>
+              <input type="number" id="travelSpeed" min="40" max="500" value="180" />
+            </div>
+            <div class="field">
+              <label>ベッド密着</label>
+              <select id="adhesionType">
+                <option value="skirt" selected>スカート (Skirt)</option>
+                <option value="brim">ブリム (Brim 4周)</option>
+                <option value="none">なし</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: SUPPORT -->
+      <div id="tab-support" class="tab-pane">
+        <div class="section">
+          <div class="section-title">サポート材生成</div>
+          <div class="toggle-row">
+            <label><strong>サポート材を有効にする</strong></label>
+            <label class="switch">
+              <input type="checkbox" id="supportEnabled" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="field" style="margin-top:8px;">
+            <label>サポート配置モード</label>
+            <select id="supportPlacement">
+              <option value="buildplate">ビルドプレートのみ (Touching Buildplate)</option>
+              <option value="everywhere" selected>すべて (モデル上を含む Everywhere)</option>
+            </select>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label>オーバーハング角度しきい値</label>
+              <span class="val-badge" id="overhangVal">45°</span>
+            </div>
+            <input type="range" id="overhangAngle" min="15" max="80" step="5" value="45" />
+            <div class="field-hint">垂直からこの角度を超える下向き面を赤色で表示しサポートします</div>
+          </div>
+          <div class="toggle-row" style="margin-top:4px;">
+            <label>3Dビューでオーバーハング強調表示</label>
+            <label class="switch">
+              <input type="checkbox" id="showOverhang" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">サポート構造・剥離クリアランス</div>
+          <div class="field">
+            <label>サポートパターン</label>
+            <select id="supportPattern">
+              <option value="zigzag" selected>ジグザグ (剥がしやすい)</option>
+              <option value="grid">グリッド (高剛性)</option>
+            </select>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label>サポート密度</label>
+              <span class="val-badge" id="supDensityVal">18%</span>
+            </div>
+            <input type="range" id="supportDensity" min="10" max="45" step="2" value="18" />
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Zギャップ上/下 (mm)</label>
+              <input type="number" id="supportZGap" min="0.05" max="0.6" step="0.05" value="0.20" />
+            </div>
+            <div class="field">
+              <label>XYクリアランス (mm)</label>
+              <input type="number" id="supportXYGap" min="0.2" max="2.0" step="0.1" value="0.7" />
+            </div>
+          </div>
+          <div class="toggle-row" style="margin-top:6px;">
+            <label>サポートインターフェース (高密度天井)</label>
+            <label class="switch">
+              <input type="checkbox" id="supportInterface" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="field-hint">モデル直下2層を高密度化しオーバーハング下面の仕上がりを向上させます</div>
+        </div>
+      </div>
+
+      <!-- TAB 4: MODEL TRANSFORM -->
+      <div id="tab-model" class="tab-pane">
+        <div class="section">
+          <div class="section-title">スケール &amp; 回転</div>
+          <div class="field">
+            <div class="field-row">
+              <label>スケール (%)</label>
+              <span class="val-badge" id="scaleVal">100%</span>
+            </div>
+            <input type="range" id="modelScale" min="10" max="300" step="5" value="100" />
+          </div>
+          <div class="field">
+            <label>90° 回転</label>
+            <div class="grid-3">
+              <button class="btn btn-sm" id="rotX90">X +90°</button>
+              <button class="btn btn-sm" id="rotY90">Y +90°</button>
+              <button class="btn btn-sm" id="rotZ90">Z +90°</button>
+            </div>
+          </div>
+          <div class="field" style="margin-top:8px;">
+            <button class="btn" style="width:100%" id="btnResetTransform">変形リセット &amp; ベッド中央接地</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER 3D VIEWPORT -->
+  <main class="viewport-wrap" id="viewportWrap">
+    <canvas id="glCanvas"></canvas>
+
+    <div class="vp-overlay-top">
+      <div class="mode-switch">
+        <button class="mode-btn active" id="modeModel">3Dモデル</button>
+        <button class="mode-btn" id="modeToolpath" disabled>レイヤー / G-code プレビュー</button>
+      </div>
+
+      <div class="vp-info-card" id="vpInfoCard">
+        <div>STLファイルをドラッグ＆ドロップ、または上のボタンから読み込んでください</div>
+      </div>
+    </div>
+
+    <div class="layer-bar hidden" id="layerBar">
+      <div class="layer-num" id="layerNumLabel">0</div>
+      <div class="layer-z" id="layerZLabel">0.0mm</div>
+      <div class="v-slider-wrap">
+        <input type="range" class="vertical" id="layerSlider" min="1" max="1" value="1" />
+      </div>
+      <button class="btn btn-sm" id="btnPlayLayers" title="レイヤー再生">▶</button>
+    </div>
+
+    <div class="vp-bottom">
+      <div class="legend" id="legendBar">
+        <span class="leg-item"><span class="leg-swatch" style="background:#60a5fa"></span>モデル</span>
+        <span class="leg-item"><span class="leg-swatch" style="background:#f87171"></span>オーバーハング要サポート</span>
+      </div>
+      <div class="legend" id="toolpathControls" style="display:none;">
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+          <input type="checkbox" id="toggleTravels" /> トラベル移動を表示
+        </label>
+        <span style="color:var(--text-2)">左ドラッグ: 回転 / 右ドラッグ: 移動 / ホイール: 拡大縮小</span>
+      </div>
+    </div>
+
+    <div class="drop-overlay" id="dropOverlay">
+      <div class="drop-box">ここに STL ファイルをドロップしてインポート</div>
+    </div>
+
+    <div class="progress-bar-wrap" id="progressToast">
+      <div id="progressText" style="font-weight:700;">WASM スライス処理中...</div>
+      <div class="p-track"><div class="p-fill" id="progressFill"></div></div>
+    </div>
+  </main>
+
+  <!-- RIGHT SIDEBAR -->
+  <aside class="sidebar-right">
+    <div class="panel-scroll">
+      <div class="section">
+        <div class="section-title">機種プロファイル概要</div>
+        <div class="printer-spec-list" id="printerSummary"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">スライス解析結果</div>
+        <div class="stat-grid">
+          <div class="stat-card">
+            <div class="stat-k">推定プリント時間</div>
+            <div class="stat-v" id="statTime">--:--</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-k">フィラメント使用量</div>
+            <div class="stat-v" id="statFilament">-- m</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-k">レイヤー数</div>
+            <div class="stat-v" id="statLayers">--</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-k">サポート比率</div>
+            <div class="stat-v" id="statSupport">-- %</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-k">WASM 処理時間</div>
+            <div class="stat-v" id="statWasmMs">-- ms</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-k">総行数</div>
+            <div class="stat-v" id="statLines">--</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">
+          <span>生成 G-code プレビュー</span>
+          <button class="btn btn-sm" id="btnCopyGcode" disabled>コピー</button>
+        </div>
+        <div class="field" style="margin-bottom:6px;">
+          <select id="gcodeInspectMode">
+            <option value="head">先頭 (Start G-code + 1層目)</option>
+            <option value="layer">現在の選択レイヤー</option>
+            <option value="tail">末尾 (End G-code)</option>
+          </select>
+        </div>
+        <pre class="gcode-preview" id="gcodePreview">; Gcoder WASM Slicer
+; STLを読み込んで「スライス & G-code 生成」を押してください</pre>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* =========================================================================
+   * 1. EMBEDDED WEBASSEMBLY (WASM 1.0 MVP) COMPILER & GEOMETRY KERNEL
+   *    Compiles native WASM binary bytecode in-browser with zero dependencies.
+   *    Exports:
+   *      - memory (growable linear memory)
+   *      - computeBoundsAndNormals(triPtr, triCount, outPtr)
+   *      - transformMesh(triPtr, triCount, dx, dy, dz, scale)
+   *      - sliceLayer(triPtr, triCount, sliceZ, segPtr) -> segCount
+   *      - rasterizeSupportGrid(triPtr, triCount, originX, originY, cellSize,
+   *                             gridW, gridH, overhangNzThresh,
+   *                             crossCountPtr, crossZPtr, crossFlagPtr, maxCross)
+   * ========================================================================= */
+  const WasmEngine = (() => {
+    const T = { i32: 0x7F, f32: 0x7D, void: 0x40 };
+    const OP = {
+      unreachable: 0x00, nop: 0x01,
+      block: 0x02, loop: 0x03, if_: 0x04, else_: 0x05, end: 0x0B,
+      br: 0x0C, br_if: 0x0D, ret: 0x0F, drop: 0x1A, select: 0x1B,
+      local_get: 0x20, local_set: 0x21, local_tee: 0x22,
+      i32_load: 0x28, f32_load: 0x2A,
+      i32_store: 0x36, f32_store: 0x38,
+      i32_const: 0x41, f32_const: 0x43,
+      i32_eqz: 0x45, i32_eq: 0x46, i32_ne: 0x47,
+      i32_lt_s: 0x48, i32_gt_s: 0x4A, i32_le_s: 0x4C, i32_ge_s: 0x4E,
+      f32_eq: 0x5B, f32_ne: 0x5C, f32_lt: 0x5D, f32_gt: 0x5E, f32_le: 0x5F, f32_ge: 0x60,
+      i32_add: 0x6A, i32_sub: 0x6B, i32_mul: 0x6C, i32_and: 0x71, i32_or: 0x72,
+      f32_abs: 0x8B, f32_neg: 0x8C, f32_floor: 0x8E, f32_sqrt: 0x91,
+      f32_add: 0x92, f32_sub: 0x93, f32_mul: 0x94, f32_div: 0x95, f32_min: 0x96, f32_max: 0x97,
+      i32_trunc_f32_s: 0xA8, f32_convert_i32_s: 0xB2
+    };
+
+    function u32(v) {
+      const out = [];
+      let n = v >>> 0;
+      do {
+        let b = n & 0x7F;
+        n >>>= 7;
+        if (n !== 0) b |= 0x80;
+        out.push(b);
+      } while (n !== 0);
+      return out;
+    }
+
+    function s32(v) {
+      const out = [];
+      let n = v | 0;
+      while (true) {
+        let b = n & 0x7F;
+        n >>= 7;
+        if ((n === 0 && (b & 0x40) === 0) || (n === -1 && (b & 0x40) !== 0)) {
+          out.push(b);
+          break;
+        }
+        out.push(b | 0x80);
+      }
+      return out;
+    }
+
+    function f32Bytes(v) {
+      const b = new ArrayBuffer(4);
+      new DataView(b).setFloat32(0, v, true);
+      return Array.from(new Uint8Array(b));
+    }
+
+    function strBytes(s) {
+      const enc = new TextEncoder().encode(s);
+      return [...u32(enc.length), ...enc];
+    }
+
+    function section(id, payload) {
+      return [id, ...u32(payload.length), ...payload];
+    }
+
+    class FuncBuilder {
+      constructor(params, results) {
+        this.params = params;
+        this.results = results;
+        this.localGroups = [];
+        this.L = {};
+        let idx = 0;
+        for (const [name] of params) this.L[name] = idx++;
+        this._nextIdx = idx;
+        this.code = [];
+      }
+      locals(specs) {
+        // specs: [['i','i32'], ...]
+        const i32Names = specs.filter(([, t]) => t === T.i32).map(([n]) => n);
+        const f32Names = specs.filter(([, t]) => t === T.f32).map(([n]) => n);
+        if (i32Names.length) {
+          this.localGroups.push([i32Names.length, T.i32]);
+          for (const n of i32Names) this.L[n] = this._nextIdx++;
+        }
+        if (f32Names.length) {
+          this.localGroups.push([f32Names.length, T.f32]);
+          for (const n of f32Names) this.L[n] = this._nextIdx++;
+        }
+        return this.L;
+      }
+      op(...bytes) { this.code.push(...bytes); }
+      get(idx) { this.code.push(OP.local_get, ...u32(idx)); }
+      set(idx) { this.code.push(OP.local_set, ...u32(idx)); }
+      tee(idx) { this.code.push(OP.local_tee, ...u32(idx)); }
+      i32(v) { this.code.push(OP.i32_const, ...s32(v)); }
+      f32(v) { this.code.push(OP.f32_const, ...f32Bytes(v)); }
+      loadF(ptrLocal, off = 0) {
+        this.get(ptrLocal);
+        this.code.push(OP.f32_load, ...u32(2), ...u32(off));
+      }
+      storeF(ptrLocal, off = 0, valFn) {
+        this.get(ptrLocal);
+        valFn();
+        this.code.push(OP.f32_store, ...u32(2), ...u32(off));
+      }
+      loadI(ptrLocal, off = 0) {
+        this.get(ptrLocal);
+        this.code.push(OP.i32_load, ...u32(2), ...u32(off));
+      }
+      storeI(ptrLocal, off = 0, valFn) {
+        this.get(ptrLocal);
+        valFn();
+        this.code.push(OP.i32_store, ...u32(2), ...u32(off));
+      }
+      block(fn) {
+        this.code.push(OP.block, T.void);
+        fn();
+        this.code.push(OP.end);
+      }
+      loop(fn) {
+        this.code.push(OP.loop, T.void);
+        fn();
+        this.code.push(OP.end);
+      }
+      forRange(idxLocal, limitLocal, bodyFn) {
+        this.i32(0); this.set(idxLocal);
+        this.block(() => {
+          this.loop(() => {
+            this.get(idxLocal); this.get(limitLocal); this.op(OP.i32_ge_s);
+            this.code.push(OP.br_if, ...u32(1));
+            bodyFn();
+            this.get(idxLocal); this.i32(1); this.op(OP.i32_add); this.set(idxLocal);
+            this.code.push(OP.br, ...u32(0));
+          });
+        });
+      }
+      if_(condFn, thenFn, elseFn = null) {
+        condFn();
+        this.code.push(OP.if_, T.void);
+        thenFn();
+        if (elseFn) {
+          this.code.push(OP.else_);
+          elseFn();
+        }
+        this.code.push(OP.end);
+      }
+      encodeBody() {
+        const decls = [...u32(this.localGroups.length)];
+        for (const [cnt, t] of this.localGroups) {
+          decls.push(...u32(cnt), t);
+        }
+        const full = [...decls, ...this.code, OP.end];
+        return [...u32(full.length), ...full];
+      }
+    }
+
+    function buildModuleBytes() {
+      const funcs = [];
+
+      // ------------------------------------------------------------------
+      // 0: computeBoundsAndNormals(triPtr: i32, triCount: i32, outPtr: i32)
+      // ------------------------------------------------------------------
+      {
+        const f = new FuncBuilder(
+          [['triPtr', T.i32], ['triCount', T.i32], ['outPtr', T.i32]], []
+        );
+        const L = f.locals([
+          ['i', T.i32], ['ptr', T.i32],
+          ['x0', T.f32], ['y0', T.f32], ['z0', T.f32],
+          ['x1', T.f32], ['y1', T.f32], ['z1', T.f32],
+          ['x2', T.f32], ['y2', T.f32], ['z2', T.f32],
+          ['ux', T.f32], ['uy', T.f32], ['uz', T.f32],
+          ['vx', T.f32], ['vy', T.f32], ['vz', T.f32],
+          ['nx', T.f32], ['ny', T.f32], ['nz', T.f32], ['len', T.f32],
+          ['minX', T.f32], ['minY', T.f32], ['minZ', T.f32],
+          ['maxX', T.f32], ['maxY', T.f32], ['maxZ', T.f32],
+        ]);
+
+        f.f32(1e30); f.set(L.minX);
+        f.f32(1e30); f.set(L.minY);
+        f.f32(1e30); f.set(L.minZ);
+        f.f32(-1e30); f.set(L.maxX);
+        f.f32(-1e30); f.set(L.maxY);
+        f.f32(-1e30); f.set(L.maxZ);
+
+        f.forRange(L.i, L.triCount, () => {
+          f.get(L.triPtr); f.get(L.i); f.i32(48); f.op(OP.i32_mul, OP.i32_add); f.set(L.ptr);
+          f.loadF(L.ptr, 12); f.set(L.x0);
+          f.loadF(L.ptr, 16); f.set(L.y0);
+          f.loadF(L.ptr, 20); f.set(L.z0);
+          f.loadF(L.ptr, 24); f.set(L.x1);
+          f.loadF(L.ptr, 28); f.set(L.y1);
+          f.loadF(L.ptr, 32); f.set(L.z1);
+          f.loadF(L.ptr, 36); f.set(L.x2);
+          f.loadF(L.ptr, 40); f.set(L.y2);
+          f.loadF(L.ptr, 44); f.set(L.z2);
+
+          // Update bounds
+          for (const [minL, maxL, a, b, c] of [
+            [L.minX, L.maxX, L.x0, L.x1, L.x2],
+            [L.minY, L.maxY, L.y0, L.y1, L.y2],
+            [L.minZ, L.maxZ, L.z0, L.z1, L.z2],
+          ]) {
+            f.get(minL); f.get(a); f.get(b); f.get(c); f.op(OP.f32_min, OP.f32_min, OP.f32_min); f.set(minL);
+            f.get(maxL); f.get(a); f.get(b); f.get(c); f.op(OP.f32_max, OP.f32_max, OP.f32_max); f.set(maxL);
+          }
+
+          // Edge vectors u = v1-v0, v = v2-v0
+          f.get(L.x1); f.get(L.x0); f.op(OP.f32_sub); f.set(L.ux);
+          f.get(L.y1); f.get(L.y0); f.op(OP.f32_sub); f.set(L.uy);
+          f.get(L.z1); f.get(L.z0); f.op(OP.f32_sub); f.set(L.uz);
+          f.get(L.x2); f.get(L.x0); f.op(OP.f32_sub); f.set(L.vx);
+          f.get(L.y2); f.get(L.y0); f.op(OP.f32_sub); f.set(L.vy);
+          f.get(L.z2); f.get(L.z0); f.op(OP.f32_sub); f.set(L.vz);
+
+          // Cross u x v
+          f.get(L.uy); f.get(L.vz); f.op(OP.f32_mul); f.get(L.uz); f.get(L.vy); f.op(OP.f32_mul, OP.f32_sub); f.set(L.nx);
+          f.get(L.uz); f.get(L.vx); f.op(OP.f32_mul); f.get(L.ux); f.get(L.vz); f.op(OP.f32_mul, OP.f32_sub); f.set(L.ny);
+          f.get(L.ux); f.get(L.vy); f.op(OP.f32_mul); f.get(L.uy); f.get(L.vx); f.op(OP.f32_mul, OP.f32_sub); f.set(L.nz);
+
+          f.get(L.nx); f.get(L.nx); f.op(OP.f32_mul);
+          f.get(L.ny); f.get(L.ny); f.op(OP.f32_mul);
+          f.get(L.nz); f.get(L.nz); f.op(OP.f32_mul);
+          f.op(OP.f32_add, OP.f32_add, OP.f32_sqrt);
+          f.set(L.len);
+
+          f.if_(
+            () => { f.get(L.len); f.f32(1e-12); f.op(OP.f32_gt); },
+            () => {
+              f.get(L.nx); f.get(L.len); f.op(OP.f32_div); f.set(L.nx);
+              f.get(L.ny); f.get(L.len); f.op(OP.f32_div); f.set(L.ny);
+              f.get(L.nz); f.get(L.len); f.op(OP.f32_div); f.set(L.nz);
+            },
+            () => {
+              f.f32(0); f.set(L.nx);
+              f.f32(0); f.set(L.ny);
+              f.f32(1); f.set(L.nz);
+            }
+          );
+
+          f.storeF(L.ptr, 0, () => f.get(L.nx));
+          f.storeF(L.ptr, 4, () => f.get(L.ny));
+          f.storeF(L.ptr, 8, () => f.get(L.nz));
+        });
+
+        f.storeF(L.outPtr, 0, () => f.get(L.minX));
+        f.storeF(L.outPtr, 4, () => f.get(L.minY));
+        f.storeF(L.outPtr, 8, () => f.get(L.minZ));
+        f.storeF(L.outPtr, 12, () => f.get(L.maxX));
+        f.storeF(L.outPtr, 16, () => f.get(L.maxY));
+        f.storeF(L.outPtr, 20, () => f.get(L.maxZ));
+
+        funcs.push({ name: 'computeBoundsAndNormals', fb: f });
+      }
+
+      // ------------------------------------------------------------------
+      // 1: transformMesh(triPtr: i32, triCount: i32, dx: f32, dy: f32, dz: f32, scale: f32)
+      // ------------------------------------------------------------------
+      {
+        const f = new FuncBuilder(
+          [['triPtr', T.i32], ['triCount', T.i32], ['dx', T.f32], ['dy', T.f32], ['dz', T.f32], ['scale', T.f32]], []
+        );
+        const L = f.locals([['i', T.i32], ['ptr', T.i32]]);
+        f.forRange(L.i, L.triCount, () => {
+          f.get(L.triPtr); f.get(L.i); f.i32(48); f.op(OP.i32_mul, OP.i32_add); f.set(L.ptr);
+          for (const base of [12, 24, 36]) {
+            f.storeF(L.ptr, base, () => { f.loadF(L.ptr, base); f.get(L.dx); f.op(OP.f32_add); f.get(L.scale); f.op(OP.f32_mul); });
+            f.storeF(L.ptr, base + 4, () => { f.loadF(L.ptr, base + 4); f.get(L.dy); f.op(OP.f32_add); f.get(L.scale); f.op(OP.f32_mul); });
+            f.storeF(L.ptr, base + 8, () => { f.loadF(L.ptr, base + 8); f.get(L.dz); f.op(OP.f32_add); f.get(L.scale); f.op(OP.f32_mul); });
+          }
+        });
+        funcs.push({ name: 'transformMesh', fb: f });
+      }
+
+      // ------------------------------------------------------------------
+      // 2: sliceLayer(triPtr: i32, triCount: i32, sliceZ: f32, segPtr: i32) -> i32
+      // ------------------------------------------------------------------
+      {
+        const f = new FuncBuilder(
+          [['triPtr', T.i32], ['triCount', T.i32], ['sliceZ', T.f32], ['segPtr', T.i32]], [T.i32]
+        );
+        const L = f.locals([
+          ['i', T.i32], ['ptr', T.i32], ['count', T.i32], ['found', T.i32],
+          ['a0', T.i32], ['a1', T.i32], ['a2', T.i32], ['sum', T.i32], ['outOff', T.i32],
+          ['x0', T.f32], ['y0', T.f32], ['z0', T.f32],
+          ['x1', T.f32], ['y1', T.f32], ['z1', T.f32],
+          ['x2', T.f32], ['y2', T.f32], ['z2', T.f32],
+          ['ax', T.f32], ['ay', T.f32], ['bx', T.f32], ['by', T.f32],
+          ['px', T.f32], ['py', T.f32], ['t', T.f32],
+          ['nx', T.f32], ['ny', T.f32], ['dot', T.f32]
+        ]);
+        f.i32(0); f.set(L.count);
+
+        f.forRange(L.i, L.triCount, () => {
+          f.get(L.triPtr); f.get(L.i); f.i32(48); f.op(OP.i32_mul, OP.i32_add); f.set(L.ptr);
+          f.loadF(L.ptr, 20); f.tee(L.z0); f.get(L.sliceZ); f.op(OP.f32_gt); f.set(L.a0);
+          f.loadF(L.ptr, 32); f.tee(L.z1); f.get(L.sliceZ); f.op(OP.f32_gt); f.set(L.a1);
+          f.loadF(L.ptr, 44); f.tee(L.z2); f.get(L.sliceZ); f.op(OP.f32_gt); f.set(L.a2);
+          f.get(L.a0); f.get(L.a1); f.op(OP.i32_add); f.get(L.a2); f.op(OP.i32_add); f.set(L.sum);
+
+          f.if_(
+            () => {
+              f.get(L.sum); f.i32(0); f.op(OP.i32_ne);
+              f.get(L.sum); f.i32(3); f.op(OP.i32_ne);
+              f.op(OP.i32_and);
+            },
+            () => {
+              f.loadF(L.ptr, 12); f.set(L.x0);
+              f.loadF(L.ptr, 16); f.set(L.y0);
+              f.loadF(L.ptr, 24); f.set(L.x1);
+              f.loadF(L.ptr, 28); f.set(L.y1);
+              f.loadF(L.ptr, 36); f.set(L.x2);
+              f.loadF(L.ptr, 40); f.set(L.y2);
+              f.i32(0); f.set(L.found);
+
+              // Edge 0-1
+              f.if_(
+                () => { f.get(L.a0); f.get(L.a1); f.op(OP.i32_ne); },
+                () => {
+                  f.get(L.sliceZ); f.get(L.z0); f.op(OP.f32_sub);
+                  f.get(L.z1); f.get(L.z0); f.op(OP.f32_sub, OP.f32_div); f.set(L.t);
+                  f.get(L.x0); f.get(L.t); f.get(L.x1); f.get(L.x0); f.op(OP.f32_sub, OP.f32_mul, OP.f32_add); f.set(L.ax);
+                  f.get(L.y0); f.get(L.t); f.get(L.y1); f.get(L.y0); f.op(OP.f32_sub, OP.f32_mul, OP.f32_add); f.set(L.ay);
+                  f.i32(1); f.set(L.found);
+                }
+              );
+
+              // Edge 1-2
+              f.if_(
+                () => { f.get(L.a1); f.get(L.a2); f.op(OP.i32_ne); },
+                () => {
+                  f.get(L.sliceZ); f.get(L.z1); f.op(OP.f32_sub);
+                  f.get(L.z2); f.get(L.z1); f.op(OP.f32_sub, OP.f32_div); f.set(L.t);
+                  f.get(L.x1); f.get(L.t); f.get(L.x2); f.get(L.x1); f.op(OP.f32_sub, OP.f32_mul, OP.f32_add); f.set(L.px);
+                  f.get(L.y1); f.get(L.t); f.get(L.y2); f.get(L.y1); f.op(OP.f32_sub, OP.f32_mul, OP.f32_add); f.set(L.py);
+                  f.if_(
+                    () => { f.get(L.found); f.op(OP.i32_eqz); },
+                    () => { f.get(L.px); f.set(L.ax); f.get(L.py); f.set(L.ay); f.i32(1); f.set(L.found); },
+                    () => { f.get(L.px); f.set(L.bx); f.get(L.py); f.set(L.by); f.i32(2); f.set(L.found); }
+                  );
+                }
+              );
+
+              // Edge 2-0
+              f.if_(
+                () => { f.get(L.a2); f.get(L.a0); f.op(OP.i32_ne); },
+                () => {
+                  f.get(L.sliceZ); f.get(L.z2); f.op(OP.f32_sub);
+                  f.get(L.z0); f.get(L.z2); f.op(OP.f32_sub, OP.f32_div); f.set(L.t);
+                  f.get(L.x2); f.get(L.t); f.get(L.x0); f.get(L.x2); f.op(OP.f32_sub, OP.f32_mul, OP.f32_add); f.set(L.bx);
+                  f.get(L.y2); f.get(L.t); f.get(L.y0); f.get(L.y2); f.op(OP.f32_sub, OP.f32_mul, OP.f32_add); f.set(L.by);
+                }
+              );
+
+              // Enforce CCW outer / CW hole winding: dot((dy,-dx), (nx,ny)) >= 0
+              f.loadF(L.ptr, 0); f.set(L.nx);
+              f.loadF(L.ptr, 4); f.set(L.ny);
+              f.get(L.by); f.get(L.ay); f.op(OP.f32_sub); f.get(L.nx); f.op(OP.f32_mul);
+              f.get(L.bx); f.get(L.ax); f.op(OP.f32_sub); f.get(L.ny); f.op(OP.f32_mul, OP.f32_sub);
+              f.set(L.dot);
+
+              f.get(L.segPtr); f.get(L.count); f.i32(16); f.op(OP.i32_mul, OP.i32_add); f.set(L.outOff);
+              f.if_(
+                () => { f.get(L.dot); f.f32(0); f.op(OP.f32_ge); },
+                () => {
+                  f.storeF(L.outOff, 0, () => f.get(L.ax));
+                  f.storeF(L.outOff, 4, () => f.get(L.ay));
+                  f.storeF(L.outOff, 8, () => f.get(L.bx));
+                  f.storeF(L.outOff, 12, () => f.get(L.by));
+                },
+                () => {
+                  f.storeF(L.outOff, 0, () => f.get(L.bx));
+                  f.storeF(L.outOff, 4, () => f.get(L.by));
+                  f.storeF(L.outOff, 8, () => f.get(L.ax));
+                  f.storeF(L.outOff, 12, () => f.get(L.ay));
+                }
+              );
+
+              f.get(L.count); f.i32(1); f.op(OP.i32_add); f.set(L.count);
+            }
+          );
+        });
+        f.get(L.count);
+        funcs.push({ name: 'sliceLayer', fb: f });
+      }
+
+      // ------------------------------------------------------------------
+      // 3: rasterizeSupportGrid(...)
+      // ------------------------------------------------------------------
+      {
+        const f = new FuncBuilder([
+          ['triPtr', T.i32], ['triCount', T.i32],
+          ['originX', T.f32], ['originY', T.f32], ['cellSize', T.f32],
+          ['gridW', T.i32], ['gridH', T.i32], ['overhangNzThresh', T.f32],
+          ['crossCountPtr', T.i32], ['crossZPtr', T.i32], ['crossFlagPtr', T.i32], ['maxCross', T.i32]
+        ], []);
+
+        const L = f.locals([
+          ['i', T.i32], ['totalCells', T.i32], ['ptr', T.i32],
+          ['ix', T.i32], ['iy', T.i32], ['ix0', T.i32], ['ix1', T.i32], ['iy0', T.i32], ['iy1', T.i32],
+          ['flag', T.i32], ['cellIdx', T.i32], ['cnt', T.i32], ['slotOff', T.i32], ['cellAddr', T.i32],
+          ['x0', T.f32], ['y0', T.f32], ['z0', T.f32],
+          ['x1', T.f32], ['y1', T.f32], ['z1', T.f32],
+          ['x2', T.f32], ['y2', T.f32], ['z2', T.f32], ['nz', T.f32],
+          ['denom', T.f32], ['minTx', T.f32], ['maxTx', T.f32], ['minTy', T.f32], ['maxTy', T.f32],
+          ['maxXf', T.f32], ['maxYf', T.f32], ['maxBX', T.f32], ['maxBY', T.f32],
+          ['cx', T.f32], ['cy', T.f32], ['u', T.f32], ['v', T.f32], ['w', T.f32], ['hitZ', T.f32]
+        ]);
+
+        // Zero out crossCountPtr
+        f.get(L.gridW); f.get(L.gridH); f.op(OP.i32_mul); f.set(L.totalCells);
+        f.forRange(L.i, L.totalCells, () => {
+          f.get(L.crossCountPtr); f.get(L.i); f.i32(4); f.op(OP.i32_mul, OP.i32_add); f.set(L.cellAddr);
+          f.storeI(L.cellAddr, 0, () => f.i32(0));
+        });
+
+        f.get(L.gridW); f.i32(1); f.op(OP.i32_sub, OP.f32_convert_i32_s); f.set(L.maxXf);
+        f.get(L.gridH); f.i32(1); f.op(OP.i32_sub, OP.f32_convert_i32_s); f.set(L.maxYf);
+        f.get(L.originX); f.get(L.gridW); f.op(OP.f32_convert_i32_s); f.get(L.cellSize); f.op(OP.f32_mul, OP.f32_add); f.set(L.maxBX);
+        f.get(L.originY); f.get(L.gridH); f.op(OP.f32_convert_i32_s); f.get(L.cellSize); f.op(OP.f32_mul, OP.f32_add); f.set(L.maxBY);
+
+        f.forRange(L.i, L.triCount, () => {
+          f.get(L.triPtr); f.get(L.i); f.i32(48); f.op(OP.i32_mul, OP.i32_add); f.set(L.ptr);
+          f.loadF(L.ptr, 8);  f.set(L.nz);
+          f.loadF(L.ptr, 12); f.set(L.x0);
+          f.loadF(L.ptr, 16); f.set(L.y0);
+          f.loadF(L.ptr, 20); f.set(L.z0);
+          f.loadF(L.ptr, 24); f.set(L.x1);
+          f.loadF(L.ptr, 28); f.set(L.y1);
+          f.loadF(L.ptr, 32); f.set(L.z1);
+          f.loadF(L.ptr, 36); f.set(L.x2);
+          f.loadF(L.ptr, 40); f.set(L.y2);
+          f.loadF(L.ptr, 44); f.set(L.z2);
+
+          // denom = (x1-x0)*(y2-y0) - (y1-y0)*(x2-x0)
+          f.get(L.x1); f.get(L.x0); f.op(OP.f32_sub);
+          f.get(L.y2); f.get(L.y0); f.op(OP.f32_sub, OP.f32_mul);
+          f.get(L.y1); f.get(L.y0); f.op(OP.f32_sub);
+          f.get(L.x2); f.get(L.x0); f.op(OP.f32_sub, OP.f32_mul, OP.f32_sub);
+          f.set(L.denom);
+
+          f.if_(
+            () => { f.get(L.denom); f.op(OP.f32_abs); f.f32(1e-8); f.op(OP.f32_gt); },
+            () => {
+              f.get(L.x0); f.get(L.x1); f.get(L.x2); f.op(OP.f32_min, OP.f32_min); f.set(L.minTx);
+              f.get(L.x0); f.get(L.x1); f.get(L.x2); f.op(OP.f32_max, OP.f32_max); f.set(L.maxTx);
+              f.get(L.y0); f.get(L.y1); f.get(L.y2); f.op(OP.f32_min, OP.f32_min); f.set(L.minTy);
+              f.get(L.y0); f.get(L.y1); f.get(L.y2); f.op(OP.f32_max, OP.f32_max); f.set(L.maxTy);
+
+              f.if_(
+                () => {
+                  f.get(L.maxTx); f.get(L.originX); f.op(OP.f32_ge);
+                  f.get(L.minTx); f.get(L.maxBX);   f.op(OP.f32_le, OP.i32_and);
+                  f.get(L.maxTy); f.get(L.originY); f.op(OP.f32_ge, OP.i32_and);
+                  f.get(L.minTy); f.get(L.maxBY);   f.op(OP.f32_le, OP.i32_and);
+                },
+                () => {
+                  // Classify triangle: 0=up, 1=down-ok, 2=down-overhang
+                  f.if_(
+                    () => { f.get(L.nz); f.f32(0); f.op(OP.f32_ge); },
+                    () => { f.i32(0); f.set(L.flag); },
+                    () => {
+                      f.if_(
+                        () => { f.get(L.nz); f.get(L.overhangNzThresh); f.op(OP.f32_ge); },
+                        () => { f.i32(1); f.set(L.flag); },
+                        () => { f.i32(2); f.set(L.flag); }
+                      );
+                    }
+                  );
+
+                  // Clamped integer bbox
+                  for (const [dst, src, orig, maxF] of [
+                    [L.ix0, L.minTx, L.originX, L.maxXf],
+                    [L.ix1, L.maxTx, L.originX, L.maxXf],
+                    [L.iy0, L.minTy, L.originY, L.maxYf],
+                    [L.iy1, L.maxTy, L.originY, L.maxYf],
+                  ]) {
+                    f.get(maxF);
+                    f.f32(0);
+                    f.get(src); f.get(orig); f.op(OP.f32_sub); f.get(L.cellSize); f.op(OP.f32_div, OP.f32_floor);
+                    f.op(OP.f32_max, OP.f32_min, OP.i32_trunc_f32_s);
+                    f.set(dst);
+                  }
+
+                  // iy = iy0 .. iy1
+                  f.get(L.iy0); f.set(L.iy);
+                  f.block(() => {
+                    f.loop(() => {
+                      f.get(L.iy); f.get(L.iy1); f.op(OP.i32_gt_s);
+                      f.code.push(OP.br_if, ...u32(1));
+
+                      f.get(L.originY);
+                      f.get(L.iy); f.op(OP.f32_convert_i32_s); f.f32(0.50017); f.op(OP.f32_add);
+                      f.get(L.cellSize); f.op(OP.f32_mul, OP.f32_add);
+                      f.set(L.cy);
+
+                      // ix = ix0 .. ix1
+                      f.get(L.ix0); f.set(L.ix);
+                      f.block(() => {
+                        f.loop(() => {
+                          f.get(L.ix); f.get(L.ix1); f.op(OP.i32_gt_s);
+                          f.code.push(OP.br_if, ...u32(1));
+
+                          f.get(L.originX);
+                          f.get(L.ix); f.op(OP.f32_convert_i32_s); f.f32(0.50013); f.op(OP.f32_add);
+                          f.get(L.cellSize); f.op(OP.f32_mul, OP.f32_add);
+                          f.set(L.cx);
+
+                          // u = ((x1-cx)*(y2-cy) - (y1-cy)*(x2-cx)) / denom
+                          f.get(L.x1); f.get(L.cx); f.op(OP.f32_sub);
+                          f.get(L.y2); f.get(L.cy); f.op(OP.f32_sub, OP.f32_mul);
+                          f.get(L.y1); f.get(L.cy); f.op(OP.f32_sub);
+                          f.get(L.x2); f.get(L.cx); f.op(OP.f32_sub, OP.f32_mul, OP.f32_sub);
+                          f.get(L.denom); f.op(OP.f32_div); f.set(L.u);
+
+                          // v = ((x2-cx)*(y0-cy) - (y2-cy)*(x0-cx)) / denom
+                          f.get(L.x2); f.get(L.cx); f.op(OP.f32_sub);
+                          f.get(L.y0); f.get(L.cy); f.op(OP.f32_sub, OP.f32_mul);
+                          f.get(L.y2); f.get(L.cy); f.op(OP.f32_sub);
+                          f.get(L.x0); f.get(L.cx); f.op(OP.f32_sub, OP.f32_mul, OP.f32_sub);
+                          f.get(L.denom); f.op(OP.f32_div); f.set(L.v);
+
+                          f.f32(1.0); f.get(L.u); f.op(OP.f32_sub); f.get(L.v); f.op(OP.f32_sub); f.set(L.w);
+
+                          f.if_(
+                            () => {
+                              f.get(L.u); f.f32(0); f.op(OP.f32_ge);
+                              f.get(L.v); f.f32(0); f.op(OP.f32_ge, OP.i32_and);
+                              f.get(L.w); f.f32(0); f.op(OP.f32_ge, OP.i32_and);
+                            },
+                            () => {
+                              f.get(L.u); f.get(L.z0); f.op(OP.f32_mul);
+                              f.get(L.v); f.get(L.z1); f.op(OP.f32_mul, OP.f32_add);
+                              f.get(L.w); f.get(L.z2); f.op(OP.f32_mul, OP.f32_add);
+                              f.set(L.hitZ);
+
+                              f.get(L.iy); f.get(L.gridW); f.op(OP.i32_mul); f.get(L.ix); f.op(OP.i32_add); f.set(L.cellIdx);
+                              f.get(L.crossCountPtr); f.get(L.cellIdx); f.i32(4); f.op(OP.i32_mul, OP.i32_add); f.set(L.cellAddr);
+                              f.loadI(L.cellAddr, 0); f.set(L.cnt);
+
+                              f.if_(
+                                () => { f.get(L.cnt); f.get(L.maxCross); f.op(OP.i32_lt_s); },
+                                () => {
+                                  f.get(L.cellIdx); f.get(L.maxCross); f.op(OP.i32_mul);
+                                  f.get(L.cnt); f.op(OP.i32_add);
+                                  f.i32(4); f.op(OP.i32_mul); f.set(L.slotOff);
+
+                                  f.get(L.crossZPtr); f.get(L.slotOff); f.op(OP.i32_add);
+                                  f.get(L.hitZ); f.op(OP.f32_store, ...u32(2), ...u32(0));
+
+                                  f.get(L.crossFlagPtr); f.get(L.slotOff); f.op(OP.i32_add);
+                                  f.get(L.flag); f.op(OP.i32_store, ...u32(2), ...u32(0));
+
+                                  f.storeI(L.cellAddr, 0, () => { f.get(L.cnt); f.i32(1); f.op(OP.i32_add); });
+                                }
+                              );
+                            }
+                          );
+
+                          f.get(L.ix); f.i32(1); f.op(OP.i32_add); f.set(L.ix);
+                          f.code.push(OP.br, ...u32(0));
+                        });
+                      });
+
+                      f.get(L.iy); f.i32(1); f.op(OP.i32_add); f.set(L.iy);
+                      f.code.push(OP.br, ...u32(0));
+                    });
+                  });
+                }
+              );
+            }
+          );
+        });
+
+        funcs.push({ name: 'rasterizeSupportGrid', fb: f });
+      }
+
+      // Assemble WASM binary sections
+      // Type section (1)
+      const typePayload = [...u32(funcs.length)];
+      for (const { fb } of funcs) {
+        typePayload.push(0x60, ...u32(fb.params.length), ...fb.params.map(([, t]) => t),
+                         ...u32(fb.results.length), ...fb.results);
+      }
+
+      // Function section (3)
+      const funcPayload = [...u32(funcs.length)];
+      for (let i = 0; i < funcs.length; i++) funcPayload.push(...u32(i));
+
+      // Memory section (5): min 256 pages (16MB), max 4096 pages (256MB)
+      const memPayload = [...u32(1), 0x01, ...u32(256), ...u32(4096)];
+
+      // Export section (7): memory + all functions
+      const exportPayload = [...u32(funcs.length + 1), ...strBytes('memory'), 0x02, ...u32(0)];
+      funcs.forEach(({ name }, i) => {
+        exportPayload.push(...strBytes(name), 0x00, ...u32(i));
+      });
+
+      // Code section (10)
+      const codePayload = [...u32(funcs.length)];
+      for (const { fb } of funcs) codePayload.push(...fb.encodeBody());
+
+      return new Uint8Array([
+        0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+        ...section(1, typePayload),
+        ...section(3, funcPayload),
+        ...section(5, memPayload),
+        ...section(7, exportPayload),
+        ...section(10, codePayload)
+      ]);
+    }
+
+    let exports = null;
+    let bytesLen = 0;
+
+    async function init() {
+      const wasmBytes = buildModuleBytes();
+      bytesLen = wasmBytes.length;
+      const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+      exports = instance.exports;
+      return { exports, bytesLen };
+    }
+
+    function ensureMemory(neededBytes) {
+      const cur = exports.memory.buffer.byteLength;
+      if (neededBytes > cur) {
+        const extraPages = Math.ceil((neededBytes - cur) / 65536) + 16;
+        exports.memory.grow(extraPages);
+      }
+    }
+
+    return { init, ensureMemory, getExports: () => exports };
+  })();
+
+  /* =========================================================================
+   * 2. PRINTER CATALOG (BRAND -> MODEL, SIMPLYPRINT-STYLE COVERAGE) & FILAMENTS
+   * ========================================================================= */
+  const GCODE_TEMPLATES = {
+    bambu: {
+      start: `; {printer_name} Start G-code
+G90 ; absolute positioning
+M82 ; absolute extrusion
+M140 S{bed_temp}
+M104 S{nozzle_temp}
+G28 ; home all axes
+M190 S{bed_temp}
+M109 S{nozzle_temp}
+{abl_cmd}
+G92 E0
+G1 Z2.0 F3000
+G1 X5 Y5 F6000
+G1 Z0.28 F1200
+G1 X{purge_x1} Y5 E12 F1500 ; purge line
+G1 X{purge_x1} Y6.2 F3000
+G1 X5 Y6.2 E24 F1500
+G92 E0`,
+      end: `; {printer_name} End G-code
+G91
+G1 E-2 F1800
+G1 Z10 F1800
+G90
+G1 X10 Y{bed_y_park} F6000
+M104 S0
+M140 S0
+M107
+M84`
+    },
+    marlin: {
+      start: `; {printer_name} Start G-code (Marlin)
+G90
+M82
+M140 S{bed_temp}
+M104 S{nozzle_temp}
+G28
+M190 S{bed_temp}
+M109 S{nozzle_temp}
+{abl_cmd}
+G92 E0
+G1 Z2.0 F3000
+G1 X8 Y10 Z0.28 F5000
+G1 X{purge_x1} Y10 Z0.28 F1500 E12
+G1 X{purge_x1} Y11.2 Z0.28 F5000
+G1 X8 Y11.2 Z0.28 F1500 E24
+G92 E0`,
+      end: `; {printer_name} End G-code
+G91
+G1 E-2 F2400
+G1 Z10 F1200
+G90
+G1 X5 Y{bed_y_park} F3600
+M104 S0
+M140 S0
+M107
+M84`
+    },
+    prusa: {
+      start: `; {printer_name} Start G-code (Prusa)
+G90
+M82
+M140 S{bed_temp}
+M104 S{nozzle_temp}
+G28 W
+M190 S{bed_temp}
+M109 S{nozzle_temp}
+{abl_cmd}
+G92 E0
+G1 Y-3.0 F1000
+G1 X{purge_x1} E10 F1200
+G92 E0`,
+      end: `; {printer_name} End G-code
+G91
+G1 E-1 F2100
+G1 Z10 F1500
+G90
+G1 X5 Y{bed_y_park} F4800
+M104 S0
+M140 S0
+M107
+M84`
+    },
+    klipper: {
+      start: `; {printer_name} Start G-code (Klipper)
+G90
+M82
+M140 S{bed_temp}
+M104 S{nozzle_temp}
+G28
+M190 S{bed_temp}
+M109 S{nozzle_temp}
+{abl_cmd}
+G92 E0
+G1 X5 Y8 Z0.28 F6000
+G1 X{purge_x1} Y8 E12 F1800
+G1 X{purge_x1} Y9.2 F6000
+G1 X5 Y9.2 E24 F1800
+G92 E0`,
+      end: `; {printer_name} End G-code
+G91
+G1 E-1.5 F2400
+G1 Z12 F1800
+G90
+G1 X5 Y{bed_y_park} F6000
+TURN_OFF_HEATERS
+M107
+M84`
+    },
+    reprap: {
+      start: `; {printer_name} Start G-code (RepRap)
+G90
+M82
+M140 S{bed_temp}
+M104 S{nozzle_temp}
+G28
+M190 S{bed_temp}
+M109 S{nozzle_temp}
+{abl_cmd}
+G92 E0
+G1 X10 Y10 Z0.28 F4500
+G1 X{purge_x1} Y10 E10 F1200
+G92 E0`,
+      end: `; {printer_name} End G-code
+G91
+G1 E-2 F2000
+G1 Z10 F1200
+G90
+G1 X10 Y{bed_y_park} F4500
+M104 S0
+M140 S0
+M107
+M84`
+    },
+    delta_marlin: {
+      start: `; {printer_name} Delta Start G-code (Marlin)
+G90
+M82
+M140 S{bed_temp}
+M104 S{nozzle_temp}
+G28
+M190 S{bed_temp}
+M109 S{nozzle_temp}
+{abl_cmd}
+G92 E0
+G1 Z2.0 F3000
+G1 X-{delta_px} Y-{delta_py} Z0.28 F4500
+G1 X{delta_px} Y-{delta_py} E12 F1400
+G92 E0`,
+      end: `; {printer_name} Delta End G-code
+G91
+G1 E-2 F2400
+G90
+G28 ; park delta effectors at top
+M104 S0
+M140 S0
+M107
+M84`
+    },
+    delta_klipper: {
+      start: `; {printer_name} Delta Start G-code (Klipper)
+G90
+M82
+M140 S{bed_temp}
+M104 S{nozzle_temp}
+G28
+M190 S{bed_temp}
+M109 S{nozzle_temp}
+{abl_cmd}
+G92 E0
+G1 X-{delta_px} Y-{delta_py} Z0.28 F6000
+G1 X{delta_px} Y-{delta_py} E12 F1800
+G92 E0`,
+      end: `; {printer_name} Delta End G-code
+G91
+G1 E-1.5 F2400
+G90
+G28
+TURN_OFF_HEATERS
+M107
+M84`
+    }
+  };
+
+  function makePrinter(brand, id, model, bedX, bedY, bedZ, opts = {}) {
+    const flavor = opts.flavor || "marlin";
+    const drive = opts.drive || "direct";
+    const bedShape = opts.bedShape || "rect";
+    const originCenter = opts.originCenter ?? (bedShape === "round");
+    const tplKey = opts.tpl || (bedShape === "round" ? (flavor === "klipper" ? "delta_klipper" : "delta_marlin") : flavor);
+    const tpl = GCODE_TEMPLATES[tplKey] || GCODE_TEMPLATES.marlin;
+    return {
+      id, brand, model, name: `${brand} ${model}`,
+      bedX, bedY, bedZ, bedShape, originCenter,
+      flavor, drive,
+      retract: opts.retract ?? (drive === "direct" ? 0.8 : 4.8),
+      retractSpeed: opts.retractSpeed ?? (drive === "direct" ? 35 : 45),
+      printSpeed: opts.printSpeed ?? (flavor === "klipper" ? 150 : 70),
+      firstSpeed: opts.firstSpeed ?? (flavor === "klipper" ? 30 : 22),
+      travelSpeed: opts.travelSpeed ?? (flavor === "klipper" ? 300 : 180),
+      abl: opts.abl ?? true,
+      startGcode: tpl.start,
+      endGcode: tpl.end
+    };
+  }
+
+  const PRINTERS = [
+    // --- Bambu Lab ---
+    makePrinter("Bambu Lab", "bambu_a1",      "A1",                256, 256, 256, { tpl: "bambu", retract: 0.8, printSpeed: 160, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("Bambu Lab", "bambu_a1_mini", "A1 mini",           180, 180, 180, { tpl: "bambu", retract: 0.8, printSpeed: 150, firstSpeed: 35, travelSpeed: 320 }),
+    makePrinter("Bambu Lab", "bambu_p1p",     "P1P",               256, 256, 256, { tpl: "bambu", retract: 0.8, printSpeed: 200, firstSpeed: 40, travelSpeed: 400 }),
+    makePrinter("Bambu Lab", "bambu_p1s",     "P1S",               256, 256, 256, { tpl: "bambu", retract: 0.8, printSpeed: 200, firstSpeed: 40, travelSpeed: 400 }),
+    makePrinter("Bambu Lab", "bambu_x1c",     "X1 Carbon / X1",    256, 256, 256, { tpl: "bambu", retract: 0.8, printSpeed: 200, firstSpeed: 40, travelSpeed: 400 }),
+    makePrinter("Bambu Lab", "bambu_x1e",     "X1E",               256, 256, 256, { tpl: "bambu", retract: 0.8, printSpeed: 200, firstSpeed: 40, travelSpeed: 400 }),
+
+    // --- Creality ---
+    makePrinter("Creality", "creality_ender3",       "Ender-3",             220, 220, 250, { drive: "bowden", retract: 5.0, printSpeed: 50, firstSpeed: 20, travelSpeed: 150, abl: false }),
+    makePrinter("Creality", "creality_ender3_pro",   "Ender-3 Pro",         220, 220, 250, { drive: "bowden", retract: 5.0, printSpeed: 55, firstSpeed: 20, travelSpeed: 150, abl: false }),
+    makePrinter("Creality", "creality_ender3_v2",    "Ender-3 V2",          220, 220, 250, { drive: "bowden", retract: 5.0, printSpeed: 55, firstSpeed: 20, travelSpeed: 150, abl: false }),
+    makePrinter("Creality", "creality_ender3_v2neo", "Ender-3 V2 Neo",      220, 220, 250, { drive: "bowden", retract: 5.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Creality", "creality_ender3_max",   "Ender-3 Max / Neo",   300, 300, 320, { drive: "bowden", retract: 5.5, printSpeed: 55, firstSpeed: 20, travelSpeed: 150 }),
+    makePrinter("Creality", "creality_ender3_s1",    "Ender-3 S1",          220, 220, 270, { drive: "direct", retract: 0.8, printSpeed: 70, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Creality", "creality_ender3_s1pro", "Ender-3 S1 Pro",      220, 220, 270, { drive: "direct", retract: 0.8, printSpeed: 75, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Creality", "creality_ender3_s1plus","Ender-3 S1 Plus",     300, 300, 300, { drive: "direct", retract: 0.8, printSpeed: 70, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Creality", "creality_ender3_v3se",  "Ender-3 V3 SE",       220, 220, 250, { drive: "direct", retract: 0.8, printSpeed: 120, firstSpeed: 28, travelSpeed: 250 }),
+    makePrinter("Creality", "creality_ender3_v3ke",  "Ender-3 V3 KE",       220, 220, 240, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 160, firstSpeed: 30, travelSpeed: 300 }),
+    makePrinter("Creality", "creality_ender3_v3",    "Ender-3 V3",          220, 220, 250, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("Creality", "creality_ender3_v3plus","Ender-3 V3 Plus",     300, 300, 330, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("Creality", "creality_ender5",       "Ender-5 / Pro",       220, 220, 300, { drive: "bowden", retract: 5.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 160, abl: false }),
+    makePrinter("Creality", "creality_ender5_plus",  "Ender-5 Plus",        350, 350, 400, { drive: "bowden", retract: 5.5, printSpeed: 60, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Creality", "creality_ender5_s1",    "Ender-5 S1",          220, 220, 280, { drive: "direct", retract: 0.8, printSpeed: 120, firstSpeed: 25, travelSpeed: 250 }),
+    makePrinter("Creality", "creality_cr10",         "CR-10 / V2 / V3",     300, 300, 400, { drive: "bowden", retract: 5.0, printSpeed: 55, firstSpeed: 20, travelSpeed: 150, abl: false }),
+    makePrinter("Creality", "creality_cr10_smart",   "CR-10 Smart / Pro",   300, 300, 400, { drive: "direct", retract: 0.8, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Creality", "creality_cr6_se",       "CR-6 SE",             235, 235, 250, { drive: "bowden", retract: 5.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Creality", "creality_k1",           "K1 / K1C",            220, 220, 250, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 200, firstSpeed: 35, travelSpeed: 400 }),
+    makePrinter("Creality", "creality_k1_max",       "K1 Max",              300, 300, 300, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 200, firstSpeed: 35, travelSpeed: 400 }),
+    makePrinter("Creality", "creality_k2_plus",      "K2 Plus",             350, 350, 350, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 200, firstSpeed: 35, travelSpeed: 400 }),
+    makePrinter("Creality", "creality_sermoon_v1",   "Sermoon V1 / Pro",    175, 175, 165, { drive: "direct", retract: 0.8, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+
+    // --- Prusa Research ---
+    makePrinter("Prusa Research", "prusa_mk4",      "Original Prusa MK4 / MK4S", 250, 210, 220, { tpl: "prusa", drive: "direct", retract: 0.7, printSpeed: 140, firstSpeed: 30, travelSpeed: 300 }),
+    makePrinter("Prusa Research", "prusa_mk3s",     "Original Prusa MK3S+ / MK3S",250, 210, 210,{ tpl: "prusa", drive: "direct", retract: 0.8, printSpeed: 60, firstSpeed: 20, travelSpeed: 180 }),
+    makePrinter("Prusa Research", "prusa_mk35",     "Original Prusa MK3.5 / 3.9",250, 210, 210, { tpl: "prusa", drive: "direct", retract: 0.8, printSpeed: 110, firstSpeed: 25, travelSpeed: 250 }),
+    makePrinter("Prusa Research", "prusa_mk25s",    "Original Prusa MK2.5S",     250, 210, 200, { tpl: "prusa", drive: "direct", retract: 0.8, printSpeed: 55, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Prusa Research", "prusa_mini",     "Original Prusa MINI / MINI+",180, 180, 180,{ tpl: "prusa", drive: "bowden", retract: 3.2, printSpeed: 80, firstSpeed: 20, travelSpeed: 180 }),
+    makePrinter("Prusa Research", "prusa_xl",       "Original Prusa XL",         360, 360, 360, { tpl: "prusa", drive: "direct", retract: 0.7, printSpeed: 140, firstSpeed: 30, travelSpeed: 300 }),
+    makePrinter("Prusa Research", "prusa_core_one", "Original Prusa CORE One",   250, 220, 270, { tpl: "prusa", drive: "direct", retract: 0.7, printSpeed: 160, firstSpeed: 30, travelSpeed: 320 }),
+
+    // --- Anycubic ---
+    makePrinter("Anycubic", "anycubic_kobra",      "Kobra",               220, 220, 250, { drive: "direct", retract: 0.8, printSpeed: 70, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Anycubic", "anycubic_kobra2",     "Kobra 2",             220, 220, 250, { drive: "direct", retract: 0.8, printSpeed: 130, firstSpeed: 28, travelSpeed: 250 }),
+    makePrinter("Anycubic", "anycubic_kobra2_neo", "Kobra 2 Neo",         220, 220, 250, { drive: "direct", retract: 0.8, printSpeed: 120, firstSpeed: 25, travelSpeed: 250 }),
+    makePrinter("Anycubic", "anycubic_kobra2_pro", "Kobra 2 Pro",         220, 220, 250, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("Anycubic", "anycubic_kobra2_plus","Kobra 2 Plus",        320, 320, 400, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 160, firstSpeed: 30, travelSpeed: 300 }),
+    makePrinter("Anycubic", "anycubic_kobra2_max", "Kobra 2 Max",         420, 420, 500, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 150, firstSpeed: 30, travelSpeed: 300 }),
+    makePrinter("Anycubic", "anycubic_kobra3",     "Kobra 3",             250, 250, 260, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("Anycubic", "anycubic_kobra_go",   "Kobra Go / Neo",      220, 220, 250, { drive: "bowden", retract: 4.5, printSpeed: 60, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Anycubic", "anycubic_vyper",      "Vyper",               245, 245, 260, { drive: "bowden", retract: 5.0, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Anycubic", "anycubic_i3_mega",    "i3 Mega / Mega S",    210, 210, 205, { drive: "bowden", retract: 5.0, printSpeed: 55, firstSpeed: 20, travelSpeed: 150, abl: false }),
+    makePrinter("Anycubic", "anycubic_mega_x",     "Mega X",              300, 300, 305, { drive: "bowden", retract: 5.5, printSpeed: 55, firstSpeed: 20, travelSpeed: 150, abl: false }),
+
+    // --- ELEGOO ---
+    makePrinter("ELEGOO", "elegoo_neptune2",      "Neptune 2 / 2S",       220, 220, 250, { drive: "bowden", retract: 5.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 150, abl: false }),
+    makePrinter("ELEGOO", "elegoo_neptune3",      "Neptune 3",            220, 220, 280, { drive: "bowden", retract: 4.5, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("ELEGOO", "elegoo_neptune3_pro",  "Neptune 3 Pro",        225, 225, 280, { drive: "direct", retract: 0.8, printSpeed: 80, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("ELEGOO", "elegoo_neptune3_plus", "Neptune 3 Plus",       320, 320, 400, { drive: "direct", retract: 0.8, printSpeed: 75, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("ELEGOO", "elegoo_neptune3_max",  "Neptune 3 Max",        420, 420, 500, { drive: "direct", retract: 0.8, printSpeed: 70, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("ELEGOO", "elegoo_neptune4",      "Neptune 4 / 4 Pro",    225, 225, 265, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 150, firstSpeed: 30, travelSpeed: 280 }),
+    makePrinter("ELEGOO", "elegoo_neptune4_plus", "Neptune 4 Plus",       320, 320, 385, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 140, firstSpeed: 30, travelSpeed: 260 }),
+    makePrinter("ELEGOO", "elegoo_neptune4_max",  "Neptune 4 Max",        420, 420, 480, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 130, firstSpeed: 28, travelSpeed: 250 }),
+
+    // --- Voron Design ---
+    makePrinter("Voron Design", "voron_v0",       "Voron 0.1 / 0.2",      120, 120, 120, { flavor: "klipper", drive: "direct", retract: 0.5, printSpeed: 180, firstSpeed: 35, travelSpeed: 350, abl: false }),
+    makePrinter("Voron Design", "voron_trident250","Voron Trident (250mm)",250, 250, 250, { flavor: "klipper", drive: "direct", retract: 0.5, printSpeed: 180, firstSpeed: 35, travelSpeed: 400 }),
+    makePrinter("Voron Design", "voron_trident300","Voron Trident (300mm)",300, 300, 300, { flavor: "klipper", drive: "direct", retract: 0.5, printSpeed: 180, firstSpeed: 35, travelSpeed: 400 }),
+    makePrinter("Voron Design", "voron_24_300",   "Voron 2.4 (300mm)",    300, 300, 280, { flavor: "klipper", drive: "direct", retract: 0.5, printSpeed: 180, firstSpeed: 35, travelSpeed: 400 }),
+    makePrinter("Voron Design", "voron_24_350",   "Voron 2.4 (350mm)",    350, 350, 330, { flavor: "klipper", drive: "direct", retract: 0.5, printSpeed: 180, firstSpeed: 35, travelSpeed: 400 }),
+
+    // --- QIDI Tech ---
+    makePrinter("QIDI Tech", "qidi_xsmart3",      "X-Smart 3",            175, 180, 170, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("QIDI Tech", "qidi_xplus3",       "X-Plus 3",             280, 280, 270, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("QIDI Tech", "qidi_xmax3",        "X-Max 3",              325, 325, 315, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("QIDI Tech", "qidi_q1pro",        "Q1 Pro",               245, 245, 240, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("QIDI Tech", "qidi_plus4",        "Plus 4",               305, 305, 280, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("QIDI Tech", "qidi_imates",       "i-Mate S / X-Plus II", 260, 200, 200, { drive: "direct", retract: 1.0, printSpeed: 65, firstSpeed: 22, travelSpeed: 160 }),
+
+    // --- Flashforge ---
+    makePrinter("Flashforge", "ff_adv3",          "Adventurer 3 / Pro",   150, 150, 150, { drive: "bowden", retract: 4.5, printSpeed: 60, firstSpeed: 20, travelSpeed: 150 }),
+    makePrinter("Flashforge", "ff_adv4",          "Adventurer 4",         220, 200, 250, { drive: "bowden", retract: 4.5, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Flashforge", "ff_adv5m",         "Adventurer 5M",        220, 220, 220, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("Flashforge", "ff_adv5m_pro",     "Adventurer 5M Pro",    220, 220, 220, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("Flashforge", "ff_creator_pro2",  "Creator Pro 2",        200, 148, 150, { drive: "direct", retract: 1.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 150, abl: false }),
+    makePrinter("Flashforge", "ff_guider2s",      "Guider II / IIS",      280, 250, 300, { drive: "direct", retract: 1.2, printSpeed: 70, firstSpeed: 22, travelSpeed: 160 }),
+
+    // --- Sovol ---
+    makePrinter("Sovol", "sovol_sv01",            "SV01 / SV01 Pro",      280, 240, 300, { drive: "direct", retract: 0.8, printSpeed: 65, firstSpeed: 22, travelSpeed: 160 }),
+    makePrinter("Sovol", "sovol_sv06",            "SV06",                 220, 220, 250, { drive: "direct", retract: 0.8, printSpeed: 80, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Sovol", "sovol_sv06_plus",       "SV06 Plus",            300, 300, 340, { drive: "direct", retract: 0.8, printSpeed: 90, firstSpeed: 24, travelSpeed: 200 }),
+    makePrinter("Sovol", "sovol_sv07",            "SV07",                 220, 220, 250, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 150, firstSpeed: 30, travelSpeed: 280 }),
+    makePrinter("Sovol", "sovol_sv07_plus",       "SV07 Plus",            300, 300, 350, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 150, firstSpeed: 30, travelSpeed: 280 }),
+    makePrinter("Sovol", "sovol_sv08",            "SV08",                 350, 350, 345, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 200, firstSpeed: 35, travelSpeed: 400 }),
+
+    // --- FLSUN (Delta, Round Bed, Center Origin) ---
+    makePrinter("FLSUN", "flsun_qqs",             "QQ-S Pro (Delta)",     255, 255, 365, { bedShape: "round", drive: "bowden", retract: 4.5, printSpeed: 80, firstSpeed: 25, travelSpeed: 200 }),
+    makePrinter("FLSUN", "flsun_sr",              "SR Super Racer (Delta)",260, 260, 330,{ bedShape: "round", drive: "bowden", retract: 4.5, printSpeed: 120, firstSpeed: 30, travelSpeed: 250 }),
+    makePrinter("FLSUN", "flsun_v400",            "V400 (Delta)",         300, 300, 410, { bedShape: "round", flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("FLSUN", "flsun_t1",              "T1 / T1 Pro (Delta)",  260, 260, 330, { bedShape: "round", flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 220, firstSpeed: 40, travelSpeed: 400 }),
+    makePrinter("FLSUN", "flsun_s1",              "S1 (Delta)",           320, 320, 430, { bedShape: "round", flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 250, firstSpeed: 40, travelSpeed: 450 }),
+
+    // --- Artillery ---
+    makePrinter("Artillery", "art_sw_x1",         "Sidewinder X1 / X2",   300, 300, 400, { drive: "direct", retract: 1.0, printSpeed: 70, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Artillery", "art_sw_x3pro",      "Sidewinder X3 Pro",    240, 240, 260, { drive: "direct", retract: 0.8, printSpeed: 120, firstSpeed: 28, travelSpeed: 250 }),
+    makePrinter("Artillery", "art_sw_x4pro",      "Sidewinder X4 Pro",    240, 240, 260, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 160, firstSpeed: 30, travelSpeed: 300 }),
+    makePrinter("Artillery", "art_sw_x4plus",     "Sidewinder X4 Plus",   300, 300, 400, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 150, firstSpeed: 30, travelSpeed: 300 }),
+    makePrinter("Artillery", "art_genius",        "Genius / Genius Pro",  220, 220, 250, { drive: "direct", retract: 1.0, printSpeed: 70, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Artillery", "art_hornet",        "Hornet",               220, 220, 250, { drive: "bowden", retract: 5.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 160, abl: false }),
+
+    // --- Snapmaker ---
+    makePrinter("Snapmaker", "snap_a150",         "Snapmaker 2.0 A150",   160, 160, 145, { drive: "direct", retract: 1.0, printSpeed: 55, firstSpeed: 20, travelSpeed: 150 }),
+    makePrinter("Snapmaker", "snap_a250",         "Snapmaker 2.0 A250",   230, 250, 235, { drive: "direct", retract: 1.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 150 }),
+    makePrinter("Snapmaker", "snap_a350",         "Snapmaker 2.0 A350",   320, 350, 330, { drive: "direct", retract: 1.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 150 }),
+    makePrinter("Snapmaker", "snap_j1",           "Snapmaker J1 / J1s",   300, 200, 200, { drive: "direct", retract: 0.8, printSpeed: 120, firstSpeed: 28, travelSpeed: 250 }),
+
+    // --- UltiMaker ---
+    makePrinter("UltiMaker", "um_2plus",          "UltiMaker 2+ / Connect",223, 223, 205,{ drive: "bowden", retract: 6.5, printSpeed: 60, firstSpeed: 20, travelSpeed: 180, abl: false }),
+    makePrinter("UltiMaker", "um_3",              "UltiMaker 3",          215, 215, 200, { drive: "bowden", retract: 6.5, printSpeed: 65, firstSpeed: 20, travelSpeed: 180 }),
+    makePrinter("UltiMaker", "um_s3",             "UltiMaker S3",         230, 190, 200, { drive: "bowden", retract: 6.5, printSpeed: 70, firstSpeed: 22, travelSpeed: 200 }),
+    makePrinter("UltiMaker", "um_s5",             "UltiMaker S5",         330, 240, 300, { drive: "bowden", retract: 6.5, printSpeed: 70, firstSpeed: 22, travelSpeed: 200 }),
+    makePrinter("UltiMaker", "um_s7",             "UltiMaker S7",         330, 240, 300, { drive: "bowden", retract: 6.5, printSpeed: 75, firstSpeed: 22, travelSpeed: 220 }),
+
+    // --- Raise3D ---
+    makePrinter("Raise3D", "raise_pro2",          "Pro2",                 305, 305, 300, { drive: "direct", retract: 1.0, printSpeed: 65, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Raise3D", "raise_pro2_plus",     "Pro2 Plus",            305, 305, 605, { drive: "direct", retract: 1.0, printSpeed: 65, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Raise3D", "raise_pro3",          "Pro3 / Pro3 Plus",     300, 300, 300, { drive: "direct", retract: 0.8, printSpeed: 80, firstSpeed: 25, travelSpeed: 220 }),
+    makePrinter("Raise3D", "raise_e2",            "E2 (IDEX)",            330, 240, 240, { drive: "direct", retract: 0.8, printSpeed: 70, firstSpeed: 22, travelSpeed: 200 }),
+
+    // --- LulzBot ---
+    makePrinter("LulzBot", "lulz_mini2",          "Mini 2",               160, 160, 180, { drive: "direct", retract: 1.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 180 }),
+    makePrinter("LulzBot", "lulz_taz6",           "TAZ 6",                280, 280, 250, { drive: "direct", retract: 1.2, printSpeed: 55, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("LulzBot", "lulz_workhorse",      "TAZ Workhorse",        280, 280, 285, { drive: "direct", retract: 1.0, printSpeed: 65, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("LulzBot", "lulz_pro",            "TAZ Pro",              280, 280, 285, { drive: "direct", retract: 1.0, printSpeed: 65, firstSpeed: 22, travelSpeed: 180 }),
+
+    // --- Dremel ---
+    makePrinter("Dremel", "dremel_3d20",          "DigiLab 3D20",         230, 150, 140, { drive: "direct", retract: 1.0, printSpeed: 55, firstSpeed: 20, travelSpeed: 140, abl: false }),
+    makePrinter("Dremel", "dremel_3d40",          "DigiLab 3D40 Flex",    255, 155, 170, { drive: "direct", retract: 1.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 150 }),
+    makePrinter("Dremel", "dremel_3d45",          "DigiLab 3D45",         255, 155, 170, { drive: "direct", retract: 1.0, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+
+    // --- AnkerMake ---
+    makePrinter("AnkerMake", "anker_m5",          "M5",                   235, 235, 250, { drive: "direct", retract: 0.8, printSpeed: 160, firstSpeed: 35, travelSpeed: 350 }),
+    makePrinter("AnkerMake", "anker_m5c",         "M5C",                  220, 220, 250, { drive: "direct", retract: 0.8, printSpeed: 160, firstSpeed: 35, travelSpeed: 350 }),
+
+    // --- TwoTrees ---
+    makePrinter("TwoTrees", "tt_bluer",           "Bluer / Bluer Plus",   235, 235, 280, { drive: "bowden", retract: 5.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 160, abl: false }),
+    makePrinter("TwoTrees", "tt_sapphire",        "Sapphire Pro / Plus",  235, 235, 235, { drive: "bowden", retract: 4.5, printSpeed: 75, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("TwoTrees", "tt_sp5",             "SP-5",                 300, 300, 350, { drive: "direct", retract: 1.0, printSpeed: 80, firstSpeed: 24, travelSpeed: 200 }),
+    makePrinter("TwoTrees", "tt_sk1",             "SK1",                  256, 256, 256, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 180, firstSpeed: 35, travelSpeed: 350 }),
+
+    // --- BIQU / BigTreeTech ---
+    makePrinter("BIQU / BTT", "biqu_b1",          "BIQU B1",              235, 235, 270, { drive: "bowden", retract: 5.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("BIQU / BTT", "biqu_bx",          "BIQU BX",              250, 250, 250, { drive: "direct", retract: 0.8, printSpeed: 75, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("BIQU / BTT", "biqu_hurakan",     "BIQU Hurakan",         235, 235, 270, { flavor: "klipper", drive: "bowden", retract: 4.0, printSpeed: 130, firstSpeed: 28, travelSpeed: 250 }),
+
+    // --- Kingroon ---
+    makePrinter("Kingroon", "kr_kp3s",            "KP3S 3.0",             180, 180, 180, { drive: "direct", retract: 1.0, printSpeed: 70, firstSpeed: 22, travelSpeed: 160, abl: false }),
+    makePrinter("Kingroon", "kr_kp3s_pro",        "KP3S Pro / S1",        200, 200, 200, { drive: "direct", retract: 0.8, printSpeed: 80, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Kingroon", "kr_klp1",            "KLP1",                 210, 210, 210, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 170, firstSpeed: 35, travelSpeed: 320 }),
+
+    // --- RatRig ---
+    makePrinter("RatRig", "ratrig_vc3_300",       "V-Core 3.1 (300mm)",   300, 300, 300, { flavor: "klipper", drive: "direct", retract: 0.5, printSpeed: 180, firstSpeed: 35, travelSpeed: 400 }),
+    makePrinter("RatRig", "ratrig_vc3_400",       "V-Core 3.1 (400mm)",   400, 400, 400, { flavor: "klipper", drive: "direct", retract: 0.5, printSpeed: 180, firstSpeed: 35, travelSpeed: 400 }),
+    makePrinter("RatRig", "ratrig_vc4_500",       "V-Core 4 (500mm)",     500, 500, 500, { flavor: "klipper", drive: "direct", retract: 0.5, printSpeed: 200, firstSpeed: 35, travelSpeed: 420 }),
+
+    // --- Voxelab / Comgrow ---
+    makePrinter("Voxelab / Comgrow", "vox_aquila",   "Voxelab Aquila / X2 / C2", 220, 220, 250, { drive: "bowden", retract: 5.0, printSpeed: 55, firstSpeed: 20, travelSpeed: 150, abl: false }),
+    makePrinter("Voxelab / Comgrow", "vox_aquila_s2","Voxelab Aquila S2 / S3",   220, 220, 240, { drive: "direct", retract: 0.8, printSpeed: 75, firstSpeed: 22, travelSpeed: 180 }),
+    makePrinter("Voxelab / Comgrow", "comgrow_t500", "Comgrow T500",             500, 500, 500, { flavor: "klipper", drive: "direct", retract: 0.8, printSpeed: 140, firstSpeed: 28, travelSpeed: 250 }),
+
+    // --- Monoprice / Wanhao ---
+    makePrinter("Monoprice / Wanhao", "mp_select_mini","Monoprice Select Mini V2", 120, 120, 120, { drive: "bowden", retract: 4.5, printSpeed: 45, firstSpeed: 18, travelSpeed: 120, abl: false }),
+    makePrinter("Monoprice / Wanhao", "wanhao_i3",     "Wanhao Duplicator i3 / Maker Select", 200, 200, 180, { drive: "direct", retract: 1.5, printSpeed: 50, firstSpeed: 20, travelSpeed: 140, abl: false }),
+    makePrinter("Monoprice / Wanhao", "wanhao_d12",    "Wanhao D12 / 230",           230, 230, 250, { drive: "direct", retract: 1.0, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+
+    // --- Tronxy ---
+    makePrinter("Tronxy", "tronxy_x5sa",          "X5SA",                 330, 330, 400, { drive: "bowden", retract: 5.5, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Tronxy", "tronxy_x5sa_400",      "X5SA-400 Pro",         400, 400, 400, { drive: "bowden", retract: 5.5, printSpeed: 65, firstSpeed: 20, travelSpeed: 160 }),
+    makePrinter("Tronxy", "tronxy_xy2pro",        "XY-2 Pro",             255, 255, 260, { drive: "bowden", retract: 5.0, printSpeed: 60, firstSpeed: 20, travelSpeed: 150 }),
+
+    // --- RepRap / Custom ---
+    makePrinter("汎用 / カスタム", "custom_marlin",  "カスタム Marlin (220×220)",  220, 220, 250, { flavor: "marlin", drive: "direct", retract: 1.0, printSpeed: 80, firstSpeed: 25, travelSpeed: 180 }),
+    makePrinter("汎用 / カスタム", "custom_klipper", "カスタム Klipper (250×250)", 250, 250, 250, { flavor: "klipper", drive: "direct", retract: 0.6, printSpeed: 150, firstSpeed: 30, travelSpeed: 300 }),
+    makePrinter("汎用 / カスタム", "custom_reprap",  "カスタム RepRap / Duet",   300, 300, 300, { flavor: "reprap", drive: "direct", retract: 0.8, printSpeed: 100, firstSpeed: 25, travelSpeed: 220 }),
+    makePrinter("汎用 / カスタム", "custom_delta",   "カスタム Delta (円形 Ø250)",250, 250, 300, { bedShape: "round", flavor: "marlin", drive: "bowden", retract: 4.5, printSpeed: 80, firstSpeed: 25, travelSpeed: 200 })
+  ];
+
+  const FILAMENTS = {
+    pla:  { nozzle: 210, bed: 60, fan: 100, density: 1.24 },
+    petg: { nozzle: 240, bed: 80, fan: 40,  density: 1.27 },
+    abs:  { nozzle: 255, bed: 100, fan: 0,  density: 1.04 },
+    tpu:  { nozzle: 225, bed: 50, fan: 60,  density: 1.21 }
+  };
+
+  /* =========================================================================
+   * 3. STL PARSER (BINARY + ASCII) & PROCEDURAL SAMPLE MODELS
+   * ========================================================================= */
+  function parseSTL(arrayBuffer) {
+    if (arrayBuffer.byteLength < 84) throw new Error("STLファイルが小さすぎます");
+    const dv = new DataView(arrayBuffer);
+    const triCountBin = dv.getUint32(80, true);
+    const expectedBinLen = 84 + triCountBin * 50;
+
+    // Detect binary vs ASCII STL cleanly
+    const headBytes = new Uint8Array(arrayBuffer, 0, Math.min(80, arrayBuffer.byteLength));
+    const headStr = new TextDecoder("ascii").decode(headBytes).trimStart();
+    const looksAscii = headStr.startsWith("solid") && Math.abs(arrayBuffer.byteLength - expectedBinLen) > 16;
+
+    const verts = [];
+    if (!looksAscii && arrayBuffer.byteLength >= expectedBinLen && triCountBin > 0 && triCountBin < 5000000) {
+      let off = 84;
+      for (let i = 0; i < triCountBin; i++) {
+        // Skip stored normal (12 bytes), read 3 vertices (9 floats)
+        const x0 = dv.getFloat32(off + 12, true), y0 = dv.getFloat32(off + 16, true), z0 = dv.getFloat32(off + 20, true);
+        const x1 = dv.getFloat32(off + 24, true), y1 = dv.getFloat32(off + 28, true), z1 = dv.getFloat32(off + 32, true);
+        const x2 = dv.getFloat32(off + 36, true), y2 = dv.getFloat32(off + 40, true), z2 = dv.getFloat32(off + 44, true);
+        off += 50;
+        if (Number.isFinite(x0 + y0 + z0 + x1 + y1 + z1 + x2 + y2 + z2)) {
+          verts.push(x0, y0, z0, x1, y1, z1, x2, y2, z2);
+        }
+      }
+    } else {
+      const text = new TextDecoder("utf-8").decode(arrayBuffer);
+      const re = /vertex\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)\s+([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)/g;
+      const tmp = [];
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        tmp.push(parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]));
+        if (tmp.length === 9) {
+          if (tmp.every(Number.isFinite)) verts.push(...tmp);
+          tmp.length = 0;
+        }
+      }
+    }
+    if (verts.length < 9) throw new Error("有効な三角形メッシュが見つかりませんでした");
+    return new Float32Array(verts);
+  }
+
+  function makeBoxTriangles(x0, y0, z0, x1, y1, z1) {
+    const t = [];
+    const quad = (a, b, c, d) => {
+      t.push(...a, ...b, ...c, ...a, ...c, ...d);
+    };
+    const p000 = [x0, y0, z0], p100 = [x1, y0, z0], p110 = [x1, y1, z0], p010 = [x0, y1, z0];
+    const p001 = [x0, y0, z1], p101 = [x1, y0, z1], p111 = [x1, y1, z1], p011 = [x0, y1, z1];
+    quad(p000, p010, p110, p100); // bottom (-Z)
+    quad(p001, p101, p111, p011); // top (+Z)
+    quad(p000, p100, p101, p001); // front (-Y)
+    quad(p100, p110, p111, p101); // right (+X)
+    quad(p110, p010, p011, p111); // back (+Y)
+    quad(p010, p000, p001, p011); // left (-X)
+    return t;
+  }
+
+  function buildSampleModel(kind) {
+    const tris = [];
+    if (kind === "cube") {
+      tris.push(...makeBoxTriangles(-10, -10, 0, 10, 10, 20));
+    } else if (kind === "arch") {
+      // Two pillars + flat overhang bridge + cantilevered side wing
+      tris.push(...makeBoxTriangles(-24, -10, 0, -12, 10, 18)); // Left pillar
+      tris.push(...makeBoxTriangles( 12, -10, 0,  24, 10, 18)); // Right pillar
+      tris.push(...makeBoxTriangles(-24, -10, 18, 24, 10, 25)); // Bridge top
+      tris.push(...makeBoxTriangles( 24, -8,  10, 36,  8, 15)); // Mid-height cantilever
+    } else if (kind === "bracket") {
+      // Stepped base + elevated shelf + overhanging upper arm (tests "Everywhere" vs "Buildplate")
+      tris.push(...makeBoxTriangles(-22, -14, 0,  22, 14, 5));  // Base plate
+      tris.push(...makeBoxTriangles(-22, -14, 5, -10, 14, 28)); // Vertical spine
+      tris.push(...makeBoxTriangles(-10, -10, 16, 16, 10, 21)); // Lower overhang over base
+      tris.push(...makeBoxTriangles(-10, -12, 24, 24, 12, 28)); // Upper overhang
+    }
+    return new Float32Array(tris);
+  }
+
+  /* =========================================================================
+   * 4. APPLICATION STATE & WASM MEMORY MANAGEMENT
+   * ========================================================================= */
+  const state = {
+    rawTris: null,       // Float32Array [x0,y0,z0, x1,y1,z1, x2,y2,z2, ...]
+    triCount: 0,
+    fileName: "",
+    scale: 1.0,
+    rotX: 0, rotY: 0, rotZ: 0,
+    bounds: { minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 },
+    triPtr: 0,
+    boundsPtr: 0,
+    segPtr: 0,
+    crossCountPtr: 0,
+    crossZPtr: 0,
+    crossFlagPtr: 0,
+    viewMode: "model",   // 'model' | 'toolpath'
+    sliced: null,        // { layers, gcode, stats, layerOffsets }
+    playing: false,
+    playTimer: null
+  };
+
+  function getSettings() {
+    const pId = document.getElementById("printerSelect").value;
+    const pObj = PRINTERS.find(x => x.id === pId);
+    return {
+      printerName: pObj ? pObj.name : (document.getElementById("printerSelect").selectedOptions[0]?.textContent || "Printer"),
+      bedX: parseFloat(document.getElementById("bedX").value) || 220,
+      bedY: parseFloat(document.getElementById("bedY").value) || 220,
+      bedZ: parseFloat(document.getElementById("bedZ").value) || 250,
+      bedShape: document.getElementById("bedShape").value || "rect",
+      originCenter: document.getElementById("originCenter").checked,
+      flavor: document.getElementById("fwFlavor").value,
+      drive: document.getElementById("driveType").value,
+      abl: document.getElementById("enableAbl").checked,
+      nozzleTemp: parseInt(document.getElementById("nozzleTemp").value, 10) || 210,
+      bedTemp: parseInt(document.getElementById("bedTemp").value, 10) || 60,
+      fanPercent: parseInt(document.getElementById("fanPercent").value, 10) || 0,
+      retractDist: parseFloat(document.getElementById("retractDist").value) || 0,
+      retractSpeed: parseFloat(document.getElementById("retractSpeed").value) || 35,
+      startGcode: document.getElementById("startGcodeBox").value,
+      endGcode: document.getElementById("endGcodeBox").value,
+      layerHeight: parseFloat(document.getElementById("layerHeight").value) || 0.2,
+      nozzleDia: parseFloat(document.getElementById("nozzleDia").value) || 0.4,
+      wallLoops: Math.max(1, parseInt(document.getElementById("wallLoops").value, 10) || 2),
+      solidLayers: Math.max(1, parseInt(document.getElementById("solidLayers").value, 10) || 3),
+      infillDensity: parseInt(document.getElementById("infillDensity").value, 10) || 0,
+      infillPattern: document.getElementById("infillPattern").value,
+      printSpeed: parseFloat(document.getElementById("printSpeed").value) || 80,
+      firstSpeed: parseFloat(document.getElementById("firstSpeed").value) || 25,
+      travelSpeed: parseFloat(document.getElementById("travelSpeed").value) || 180,
+      adhesion: document.getElementById("adhesionType").value,
+      supportEnabled: document.getElementById("supportEnabled").checked,
+      supportPlacement: document.getElementById("supportPlacement").value,
+      overhangAngle: parseFloat(document.getElementById("overhangAngle").value) || 45,
+      showOverhang: document.getElementById("showOverhang").checked,
+      supportPattern: document.getElementById("supportPattern").value,
+      supportDensity: parseInt(document.getElementById("supportDensity").value, 10) || 18,
+      supportZGap: parseFloat(document.getElementById("supportZGap").value) || 0.2,
+      supportXYGap: parseFloat(document.getElementById("supportXYGap").value) || 0.7,
+      supportInterface: document.getElementById("supportInterface").checked,
+      filamentDensity: FILAMENTS[document.getElementById("filamentSelect").value]?.density || 1.24
+    };
+  }
+
+  function uploadRawMeshToWasm() {
+    if (!state.rawTris) return;
+    const ex = WasmEngine.getExports();
+    const n = state.rawTris.length / 9;
+    state.triCount = n;
+
+    // Memory map:
+    // 1024.. : bounds (24B)
+    // 4096.. : triangles (n * 48B)
+    // after  : segment output buffer (max 200k segs * 16B = 3.2MB)
+    // after  : support grid buffers
+    state.boundsPtr = 1024;
+    state.triPtr = 4096;
+    const triBytes = n * 48;
+    state.segPtr = Math.ceil((state.triPtr + triBytes + 4096) / 16) * 16;
+    const maxSegBytes = Math.max(65536, n * 16);
+    const gridBase = Math.ceil((state.segPtr + maxSegBytes + 4096) / 16) * 16;
+    const maxGridCells = 256 * 256;
+    const maxCross = 16;
+    state.crossCountPtr = gridBase;
+    state.crossZPtr = gridBase + maxGridCells * 4;
+    state.crossFlagPtr = state.crossZPtr + maxGridCells * maxCross * 4;
+    const totalNeeded = state.crossFlagPtr + maxGridCells * maxCross * 4 + 65536;
+
+    WasmEngine.ensureMemory(totalNeeded);
+    const f32 = new Float32Array(ex.memory.buffer);
+
+    // Apply JS rotation (X, Y, Z) then copy into WASM triangle stride (12 floats = 48B)
+    const rx = state.rotX * Math.PI / 180;
+    const ry = state.rotY * Math.PI / 180;
+    const rz = state.rotZ * Math.PI / 180;
+    const cx = Math.cos(rx), sx = Math.sin(rx);
+    const cy = Math.cos(ry), sy = Math.sin(ry);
+    const cz = Math.cos(rz), sz = Math.sin(rz);
+
+    const rot = (x, y, z) => {
+      // Rx
+      let y1 = y * cx - z * sx, z1 = y * sx + z * cx;
+      // Ry
+      let x2 = x * cy + z1 * sy, z2 = -x * sy + z1 * cy;
+      // Rz
+      let x3 = x2 * cz - y1 * sz, y3 = x2 * sz + y1 * cz;
+      return [x3, y3, z2];
+    };
+
+    const baseF = state.triPtr >> 2;
+    const raw = state.rawTris;
+    for (let i = 0; i < n; i++) {
+      const rOff = i * 9;
+      const wOff = baseF + i * 12;
+      const [x0, y0, z0] = rot(raw[rOff], raw[rOff + 1], raw[rOff + 2]);
+      const [x1, y1, z1] = rot(raw[rOff + 3], raw[rOff + 4], raw[rOff + 5]);
+      const [x2, y2, z2] = rot(raw[rOff + 6], raw[rOff + 7], raw[rOff + 8]);
+      f32[wOff + 3] = x0; f32[wOff + 4] = y0; f32[wOff + 5] = z0;
+      f32[wOff + 6] = x1; f32[wOff + 7] = y1; f32[wOff + 8] = z1;
+      f32[wOff + 9] = x2; f32[wOff + 10] = y2; f32[wOff + 11] = z2;
+    }
+
+    // 1) Compute initial bounds in WASM
+    ex.computeBoundsAndNormals(state.triPtr, n, state.boundsPtr);
+    const bView = new Float32Array(ex.memory.buffer, state.boundsPtr, 6);
+    const cxMid = (bView[0] + bView[3]) * 0.5;
+    const cyMid = (bView[1] + bView[4]) * 0.5;
+    const minZ = bView[2];
+
+    // 2) Center XY at (0,0), drop minZ to 0, apply uniform scale in WASM
+    ex.transformMesh(state.triPtr, n, -cxMid, -cyMid, -minZ, state.scale);
+
+    // 3) Recompute final bounds & unit normals in WASM
+    ex.computeBoundsAndNormals(state.triPtr, n, state.boundsPtr);
+    const b2 = new Float32Array(ex.memory.buffer, state.boundsPtr, 6);
+    state.bounds = {
+      minX: b2[0], minY: b2[1], minZ: b2[2],
+      maxX: b2[3], maxY: b2[4], maxZ: b2[5]
+    };
+
+    // Invalidate previous slice when mesh changes
+    state.sliced = null;
+    document.getElementById("btnDownload").disabled = true;
+    document.getElementById("btnCopyGcode").disabled = true;
+    document.getElementById("modeToolpath").disabled = true;
+    setViewMode("model");
+
+    Renderer.uploadModelFromWasm(state.triPtr, n);
+    updateViewportInfo();
+  }
+
+  /* =========================================================================
+   * 5. 2D GEOMETRY: CONTOUR CHAINING, POLYGON INSET, SCANLINE INFILL & SUPPORT
+   * ========================================================================= */
+  function chainSegments(segFloatView, segCount) {
+    if (segCount === 0) return [];
+    const Q = 200; // 0.005mm grid snap
+    const key = (x, y) => `${Math.round(x * Q)},${Math.round(y * Q)}`;
+    const buckets = new Map();
+
+    for (let i = 0; i < segCount; i++) {
+      const o = i * 4;
+      const x1 = segFloatView[o], y1 = segFloatView[o + 1];
+      const x2 = segFloatView[o + 2], y2 = segFloatView[o + 3];
+      if ((x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2) < 1e-8) continue;
+      const k = key(x1, y1);
+      let arr = buckets.get(k);
+      if (!arr) { arr = []; buckets.set(k, arr); }
+      arr.push(i);
+    }
+
+    const used = new Uint8Array(segCount);
+    const loops = [];
+
+    const findNext = (x, y) => {
+      const qx = Math.round(x * Q), qy = Math.round(y * Q);
+      let bestIdx = -1, bestDist = 0.04; // 0.2mm squared tolerance
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const arr = buckets.get(`${qx + dx},${qy + dy}`);
+          if (!arr) continue;
+          for (let k = 0; k < arr.length; k++) {
+            const idx = arr[k];
+            if (used[idx]) continue;
+            const o = idx * 4;
+            const d2 = (segFloatView[o] - x) ** 2 + (segFloatView[o + 1] - y) ** 2;
+            if (d2 < bestDist) { bestDist = d2; bestIdx = idx; }
+          }
+        }
+      }
+      return bestIdx;
+    };
+
+    for (let i = 0; i < segCount; i++) {
+      if (used[i]) continue;
+      const o0 = i * 4;
+      const sx = segFloatView[o0], sy = segFloatView[o0 + 1];
+      let cx = segFloatView[o0 + 2], cy = segFloatView[o0 + 3];
+      if ((sx - cx) ** 2 + (sy - cy) ** 2 < 1e-8) { used[i] = 1; continue; }
+      used[i] = 1;
+      const poly = [{ x: sx, y: sy }, { x: cx, y: cy }];
+
+      for (let step = 0; step < segCount; step++) {
+        if ((cx - sx) ** 2 + (cy - sy) ** 2 < 1e-4 && poly.length >= 3) {
+          poly.pop(); // closed
+          break;
+        }
+        const nextIdx = findNext(cx, cy);
+        if (nextIdx < 0) break;
+        used[nextIdx] = 1;
+        const o = nextIdx * 4;
+        cx = segFloatView[o + 2]; cy = segFloatView[o + 3];
+        poly.push({ x: cx, y: cy });
+      }
+
+      if (poly.length >= 3) {
+        const clean = simplifyLoop(poly, 0.015);
+        if (clean.length >= 3) {
+          const area = polygonSignedArea(clean);
+          if (Math.abs(area) > 0.02) {
+            loops.push({ pts: clean, area });
+          }
+        }
+      }
+    }
+    return loops;
+  }
+
+  function polygonSignedArea(pts) {
+    let a = 0;
+    for (let i = 0, n = pts.length; i < n; i++) {
+      const p = pts[i], q = pts[(i + 1) % n];
+      a += p.x * q.y - q.x * p.y;
+    }
+    return a * 0.5;
+  }
+
+  function simplifyLoop(pts, eps) {
+    // Remove near-collinear points along loop
+    if (pts.length <= 3) return pts;
+    const out = [];
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const prev = out.length ? out[out.length - 1] : pts[n - 1];
+      const curr = pts[i];
+      const next = pts[(i + 1) % n];
+      const dx = next.x - prev.x, dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-6) continue;
+      const dist = Math.abs((curr.x - prev.x) * dy - (curr.y - prev.y) * dx) / len;
+      if (dist > eps || out.length < 2) out.push(curr);
+    }
+    return out.length >= 3 ? out : pts;
+  }
+
+  function insetLoop(pts, areaSign, d) {
+    const n = pts.length;
+    if (n < 3) return null;
+    const normals = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      // Left normal points into solid for both CCW outer and CW hole
+      normals[i] = { x: -dy / len, y: dx / len };
+    }
+
+    const res = [];
+    for (let i = 0; i < n; i++) {
+      const nPrev = normals[(i - 1 + n) % n];
+      const nCurr = normals[i];
+      let bx = nPrev.x + nCurr.x, by = nPrev.y + nCurr.y;
+      const bLen = Math.hypot(bx, by);
+      let ox, oy;
+      if (bLen < 1e-4) {
+        ox = nCurr.x * d; oy = nCurr.y * d;
+      } else {
+        bx /= bLen; by /= bLen;
+        const cosHalf = Math.max(0.45, bx * nCurr.x + by * nCurr.y);
+        const miter = Math.min(d * 2.0, d / cosHalf);
+        ox = bx * miter; oy = by * miter;
+      }
+      res.push({ x: pts[i].x + ox, y: pts[i].y + oy });
+    }
+
+    const newArea = polygonSignedArea(res);
+    if (Math.abs(newArea) < 0.03 || (newArea * areaSign) <= 0) return null;
+    // Reject inverted self-crossings via perimeter sanity check
+    return simplifyLoop(res, 0.015);
+  }
+
+  function scanlineClipLoops(loops, angleDeg, spacing) {
+    if (!loops.length) return [];
+    const rad = angleDeg * Math.PI / 180;
+    const c = Math.cos(rad), s = Math.sin(rad);
+
+    // Rotate all loops into scanline frame (horizontal lines y' = const)
+    let minY = Infinity, maxY = -Infinity;
+    const rotLoops = loops.map(l => l.pts.map(p => {
+      const rx = p.x * c + p.y * s;
+      const ry = -p.x * s + p.y * c;
+      if (ry < minY) minY = ry;
+      if (ry > maxY) maxY = ry;
+      return { x: rx, y: ry };
+    }));
+
+    const segs = [];
+    const yStart = Math.floor(minY / spacing) * spacing + spacing * 0.5;
+    let rowIdx = 0;
+    for (let y = yStart; y <= maxY; y += spacing, rowIdx++) {
+      const xs = [];
+      for (const poly of rotLoops) {
+        for (let i = 0, n = poly.length; i < n; i++) {
+          const a = poly[i], b = poly[(i + 1) % n];
+          if ((a.y <= y && b.y > y) || (b.y <= y && a.y > y)) {
+            const t = (y - a.y) / (b.y - a.y);
+            xs.push(a.x + t * (b.x - a.x));
+          }
+        }
+      }
+      xs.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < xs.length; i += 2) {
+        const x1 = xs[i], x2 = xs[i + 1];
+        if (x2 - x1 < 0.15) continue;
+        // Transform back to world XY
+        const wx1 = x1 * c - y * s, wy1 = x1 * s + y * c;
+        const wx2 = x2 * c - y * s, wy2 = x2 * s + y * c;
+        if (rowIdx % 2 === 1) {
+          segs.push({ x1: wx2, y1: wy2, x2: wx1, y2: wy1, row: rowIdx });
+        } else {
+          segs.push({ x1: wx1, y1: wy1, x2: wx2, y2: wy2, row: rowIdx });
+        }
+      }
+    }
+    return segs;
+  }
+
+  function pointInLoops(x, y, loops) {
+    let inside = false;
+    for (const { pts } of loops) {
+      for (let i = 0, n = pts.length; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        if ((a.y > y) !== (b.y > y)) {
+          const xInt = a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y);
+          if (x < xInt) inside = !inside;
+        }
+      }
+    }
+    return inside;
+  }
+
+  /* =========================================================================
+   * 6. SUPPORT INTERVAL SOLVER (FROM WASM COLUMN RASTERIZATION)
+   * ========================================================================= */
+  function buildSupportGridMeta(settings) {
+    const ex = WasmEngine.getExports();
+    const b = state.bounds;
+    const pad = 4.0;
+    const widthMM = (b.maxX - b.minX) + pad * 2;
+    const heightMM = (b.maxY - b.minY) + pad * 2;
+    // Choose cell size between 0.55mm and 1.2mm so grid fits within 220x220
+    const cellSize = Math.max(0.6, Math.min(1.2, Math.max(widthMM, heightMM) / 180));
+    const gridW = Math.min(240, Math.max(12, Math.ceil(widthMM / cellSize)));
+    const gridH = Math.min(240, Math.max(12, Math.ceil(heightMM / cellSize)));
+    const originX = b.minX - pad;
+    const originY = b.minY - pad;
+    const maxCross = 16;
+
+    const overhangNzThresh = -Math.sin(settings.overhangAngle * Math.PI / 180);
+
+    ex.rasterizeSupportGrid(
+      state.triPtr, state.triCount,
+      originX, originY, cellSize, gridW, gridH, overhangNzThresh,
+      state.crossCountPtr, state.crossZPtr, state.crossFlagPtr, maxCross
+    );
+
+    const cntArr = new Int32Array(ex.memory.buffer, state.crossCountPtr, gridW * gridH);
+    const zArr = new Float32Array(ex.memory.buffer, state.crossZPtr, gridW * gridH * maxCross);
+    const fArr = new Int32Array(ex.memory.buffer, state.crossFlagPtr, gridW * gridH * maxCross);
+
+    const total = gridW * gridH;
+    // Per cell: sorted crossings [z, flag, ...] and extracted support intervals
+    const columns = new Array(total);
+    const solidCols = new Array(total);
+    const topGap = settings.supportZGap;
+    const botGap = settings.supportZGap;
+    const minOverhangZ = settings.layerHeight * 1.4;
+    const placement = settings.supportPlacement;
+
+    for (let idx = 0; idx < total; idx++) {
+      const c = cntArr[idx];
+      if (c === 0) continue;
+      const base = idx * maxCross;
+      const hits = [];
+      for (let k = 0; k < c; k++) {
+        hits.push({ z: zArr[base + k], flag: fArr[base + k] });
+      }
+      hits.sort((a, b) => a.z - b.z);
+
+      // Extract solid Z intervals (odd-even parity) for skin detection
+      const sInts = [];
+      for (let k = 0; k + 1 < hits.length; k += 2) {
+        if (hits[k + 1].z - hits[k].z > 0.05) {
+          sInts.push(hits[k].z, hits[k + 1].z);
+        }
+      }
+      if (sInts.length) solidCols[idx] = sInts;
+
+      // Extract support Z intervals: air gap below an overhang face (flag === 2)
+      const supInts = [];
+      for (let k = 0; k < hits.length; k++) {
+        // Transition from bed (k===0) or upward surface (flag===0) across air to downward overhang (flag===2)
+        if ((k === 0 || hits[k - 1].flag === 0) && hits[k].flag === 2 && hits[k].z > minOverhangZ) {
+          const zTopHit = hits[k].z;
+          const zFloor = (k === 0) ? 0.0 : hits[k - 1].z;
+          const onBed = (k === 0) || (zFloor < settings.layerHeight * 0.6);
+          if (!onBed && placement === "buildplate") continue;
+          const zBot = onBed ? 0.0 : (zFloor + botGap);
+          const zTop = zTopHit - topGap;
+          if (zTop > zBot + settings.layerHeight * 0.4) {
+            supInts.push(zBot, zTop, zTopHit);
+          }
+        }
+      }
+      if (supInts.length) columns[idx] = supInts;
+    }
+
+    // Dilate support overhang columns by 1 cell so narrow edges/tips get stable pillars
+    const dilatedCols = columns.slice();
+    for (let y = 1; y < gridH - 1; y++) {
+      for (let x = 1; x < gridW - 1; x++) {
+        const idx = y * gridW + x;
+        if (columns[idx]) continue;
+        // Check 4-neighbors
+        for (const nIdx of [idx - 1, idx + 1, idx - gridW, idx + gridW]) {
+          if (columns[nIdx]) {
+            dilatedCols[idx] = columns[nIdx];
+            break;
+          }
+        }
+      }
+    }
+
+    return { originX, originY, cellSize, gridW, gridH, columns: dilatedCols, solidCols };
+  }
+
+  function isSolidAtGrid(meta, x, y, z) {
+    const ix = Math.floor((x - meta.originX) / meta.cellSize);
+    const iy = Math.floor((y - meta.originY) / meta.cellSize);
+    if (ix < 0 || ix >= meta.gridW || iy < 0 || iy >= meta.gridH) return false;
+    const ints = meta.solidCols[iy * meta.gridW + ix];
+    if (!ints) return false;
+    for (let i = 0; i < ints.length; i += 2) {
+      if (z >= ints[i] && z <= ints[i + 1]) return true;
+    }
+    return false;
+  }
+
+  function generateLayerSupportPaths(meta, z, layerIdx, loops, settings) {
+    if (!settings.supportEnabled) return { body: [], iface: [] };
+    const { originX, originY, cellSize, gridW, gridH, columns } = meta;
+    const total = gridW * gridH;
+    const rawState = new Uint8Array(total); // 0=none, 1=body, 2=interface
+    const modelOcc = new Uint8Array(total);
+    const ifaceThick = settings.supportInterface ? settings.layerHeight * 2.1 : 0;
+
+    let anySupport = false;
+    for (let idx = 0; idx < total; idx++) {
+      // Check if cell is inside model at z
+      const intsS = meta.solidCols[idx];
+      if (intsS) {
+        for (let k = 0; k < intsS.length; k += 2) {
+          if (z >= intsS[k] - 0.05 && z <= intsS[k + 1] + 0.05) {
+            modelOcc[idx] = 1; break;
+          }
+        }
+      }
+
+      const sup = columns[idx];
+      if (!sup) continue;
+      for (let k = 0; k < sup.length; k += 3) {
+        const zBot = sup[k], zTop = sup[k + 1], zOverhang = sup[k + 2];
+        if (z >= zBot - 1e-4 && z <= zTop + 1e-4) {
+          const dist = zOverhang - z;
+          rawState[idx] = (ifaceThick > 0 && dist <= ifaceThick + settings.supportZGap) ? 2 : 1;
+          anySupport = true;
+          break;
+        }
+      }
+    }
+    if (!anySupport) return { body: [], iface: [] };
+
+    // Dilate modelOcc by XY clearance radius so support never fuses to walls
+    const clearCells = Math.max(1, Math.ceil(settings.supportXYGap / cellSize));
+    for (let y = 0; y < gridH; y++) {
+      for (let x = 0; x < gridW; x++) {
+        const idx = y * gridW + x;
+        if (rawState[idx] === 0) continue;
+        let blocked = modelOcc[idx] === 1;
+        if (!blocked) {
+          outer: for (let dy = -clearCells; dy <= clearCells; dy++) {
+            const ny = y + dy;
+            if (ny < 0 || ny >= gridH) continue;
+            for (let dx = -clearCells; dx <= clearCells; dx++) {
+              const nx = x + dx;
+              if (nx < 0 || nx >= gridW) continue;
+              if (dx * dx + dy * dy <= clearCells * clearCells && modelOcc[ny * gridW + nx]) {
+                blocked = true;
+                break outer;
+              }
+            }
+          }
+        }
+        // Double-check against exact sliced loops at center
+        if (!blocked && loops.length) {
+          const cx = originX + (x + 0.5) * cellSize;
+          const cy = originY + (y + 0.5) * cellSize;
+          if (pointInLoops(cx, cy, loops)) blocked = true;
+        }
+        if (blocked) rawState[idx] = 0;
+      }
+    }
+
+    const lineW = settings.nozzleDia * 1.05;
+    const bodySpacing = Math.max(lineW * 1.5, lineW / (settings.supportDensity / 100));
+    const ifaceSpacing = Math.max(lineW * 1.1, lineW / 0.72);
+
+    const extractGridLines = (targetVal, spacing, horizontal, zigzagConnect) => {
+      const segs = [];
+      const stride = Math.max(1, Math.round(spacing / cellSize));
+      if (horizontal) {
+        let prevEnd = null;
+        for (let y = 0; y < gridH; y += stride) {
+          const wy = originY + (y + 0.5) * cellSize;
+          const rowDir = ((y / stride) % 2 === 1) ? -1 : 1;
+          let x = 0;
+          const runs = [];
+          while (x < gridW) {
+            if (rawState[y * gridW + x] === targetVal) {
+              const x0 = x;
+              while (x < gridW && rawState[y * gridW + x] === targetVal) x++;
+              const x1 = x - 1;
+              if (x1 >= x0) {
+                runs.push({
+                  x1: originX + (x0 + 0.15) * cellSize,
+                  x2: originX + (x1 + 0.85) * cellSize
+                });
+              }
+            } else x++;
+          }
+          if (rowDir < 0) runs.reverse();
+          for (const r of runs) {
+            const sx = rowDir > 0 ? r.x1 : r.x2;
+            const ex = rowDir > 0 ? r.x2 : r.x1;
+            if (zigzagConnect && prevEnd && Math.hypot(sx - prevEnd.x, wy - prevEnd.y) < spacing * 2.2) {
+              segs.push({ x1: prevEnd.x, y1: prevEnd.y, x2: sx, y2: wy });
+            }
+            segs.push({ x1: sx, y1: wy, x2: ex, y2: wy });
+            prevEnd = { x: ex, y: wy };
+          }
+          if (!runs.length) prevEnd = null;
+        }
+      } else {
+        for (let x = 0; x < gridW; x += stride) {
+          const wx = originX + (x + 0.5) * cellSize;
+          let y = 0;
+          while (y < gridH) {
+            if (rawState[y * gridW + x] === targetVal) {
+              const y0 = y;
+              while (y < gridH && rawState[y * gridW + x] === targetVal) y++;
+              const y1 = y - 1;
+              if (y1 >= y0) {
+                segs.push({
+                  x1: wx, y1: originY + (y0 + 0.15) * cellSize,
+                  x2: wx, y2: originY + (y1 + 0.85) * cellSize
+                });
+              }
+            } else y++;
+          }
+        }
+      }
+      return segs;
+    };
+
+    const isZig = settings.supportPattern === "zigzag";
+    const body = extractGridLines(1, bodySpacing, true, isZig);
+    if (settings.supportPattern === "grid") {
+      body.push(...extractGridLines(1, bodySpacing, false, false));
+    }
+    const iface = extractGridLines(2, ifaceSpacing, layerIdx % 2 === 0, true);
+    return { body, iface };
+  }
+
+  /* =========================================================================
+   * 7. FULL SLICER & G-CODE GENERATOR (ASYNC CHUNKED FOR SMOOTH UI)
+   * ========================================================================= */
+  async function runSlicer() {
+    if (!state.rawTris) {
+      alert("先に STL ファイルをインポートするかサンプルモデルを選択してください。");
+      return;
+    }
+    const settings = getSettings();
+    const ex = WasmEngine.getExports();
+    const t0 = performance.now();
+
+    const toast = document.getElementById("progressToast");
+    const pText = document.getElementById("progressText");
+    const pFill = document.getElementById("progressFill");
+    toast.classList.add("show");
+    pText.textContent = "WASM: サポート柱・オーバーハング解析中...";
+    pFill.style.width = "5%";
+    await new Promise(r => setTimeout(r, 15));
+
+    const maxZ = state.bounds.maxZ;
+    const lh = settings.layerHeight;
+    const firstLh = Math.min(lh * 1.15, Math.max(lh, 0.20));
+    const numLayers = Math.max(1, Math.ceil((maxZ - 0.001) / lh));
+
+    // WASM Support & Solid Grid Rasterization
+    const supportMeta = buildSupportGridMeta(settings);
+    const wasmGridMs = performance.now() - t0;
+
+    const lineW = settings.nozzleDia * 1.05;
+    const filArea = Math.PI * (1.75 * 0.5) ** 2;
+    const ePerMM = (w, h) => ((w - h) * h + Math.PI * (h * 0.5) ** 2) / filArea;
+
+    const toGcodeXY = (x, y) => ({
+      x: settings.originCenter ? x : x + settings.bedX * 0.5,
+      y: settings.originCenter ? y : y + settings.bedY * 0.5
+    });
+
+    const gcodeLines = [];
+    const layerLineStarts = [];
+    const toolpathLayers = []; // For 3D WebGL Preview
+
+    // Start G-code substitution
+    const ablCmd = settings.abl
+      ? (settings.flavor === "klipper" ? "BED_MESH_CALIBRATE" : "G29 ; auto bed level")
+      : "; ABL disabled";
+    const purgeX1 = Math.max(40, Math.min(130, Math.round(settings.bedX * 0.65)));
+    const bedYPark = Math.max(10, Math.round(settings.bedY - 10));
+    const deltaR = Math.min(settings.bedX, settings.bedY) * 0.5;
+    const deltaPx = Math.round(deltaR * 0.35);
+    const deltaPy = Math.round(deltaR * 0.72);
+    const applyTplVars = (txt) => txt
+      .replace(/\{printer_name\}/g, settings.printerName)
+      .replace(/\{nozzle_temp\}/g, settings.nozzleTemp)
+      .replace(/\{bed_temp\}/g, settings.bedTemp)
+      .replace(/\{bed_x\}/g, settings.bedX)
+      .replace(/\{bed_y\}/g, settings.bedY)
+      .replace(/\{purge_x1\}/g, purgeX1)
+      .replace(/\{bed_y_park\}/g, bedYPark)
+      .replace(/\{delta_px\}/g, deltaPx)
+      .replace(/\{delta_py\}/g, deltaPy)
+      .replace(/\{abl_cmd\}/g, ablCmd);
+    const startBlock = applyTplVars(settings.startGcode);
+
+    gcodeLines.push(
+      `; ==========================================`,
+      `; Generated by Gcoder (WebAssembly Slicer)`,
+      `; Printer: ${settings.printerName} (${settings.bedX}x${settings.bedY}x${settings.bedZ}mm)`,
+      `; Firmware: ${settings.flavor.toUpperCase()} | Drive: ${settings.drive}`,
+      `; Layer Height: ${lh}mm | Nozzle: ${settings.nozzleDia}mm`,
+      `; Support: ${settings.supportEnabled ? `ON (${settings.supportPlacement}, ${settings.overhangAngle}deg)` : "OFF"}`,
+      `; ==========================================`,
+      ...startBlock.split(/\r?\n/)
+    );
+
+    let totalE = 0;
+    let totalModelE = 0;
+    let totalSupportE = 0;
+    let totalTimeSec = 25; // warm-up / homing overhead estimate
+    let curX = -settings.bedX * 0.5, curY = -settings.bedY * 0.5, curZ = 0.28;
+    let retracted = false;
+    let wasmSliceTotalMs = wasmGridMs;
+
+    const fPrint = settings.printSpeed * 60;
+    const fFirst = settings.firstSpeed * 60;
+    const fTravel = settings.travelSpeed * 60;
+    const fRetract = settings.retractSpeed * 60;
+
+    const doRetract = () => {
+      if (settings.retractDist > 0 && !retracted) {
+        totalE -= settings.retractDist;
+        gcodeLines.push(`G1 E${totalE.toFixed(4)} F${fRetract.toFixed(0)} ; retract`);
+        retracted = true;
+      }
+    };
+    const doUnretract = () => {
+      if (settings.retractDist > 0 && retracted) {
+        totalE += settings.retractDist;
+        gcodeLines.push(`G1 E${totalE.toFixed(4)} F${fRetract.toFixed(0)} ; unretract`);
+        retracted = false;
+      }
+    };
+
+    const emitMove = (x, y, speedF, extrude, typeCode, layerMoves, eFactor) => {
+      const dist = Math.hypot(x - curX, y - curY);
+      if (dist < 1e-4) return;
+      const g = toGcodeXY(x, y);
+      if (!extrude) {
+        if (dist > 1.8) doRetract();
+        gcodeLines.push(`G0 X${g.x.toFixed(3)} Y${g.y.toFixed(3)} F${fTravel.toFixed(0)}`);
+        layerMoves.push({ x1: curX, y1: curY, x2: x, y2: y, type: 6 }); // travel
+        totalTimeSec += dist / settings.travelSpeed;
+      } else {
+        doUnretract();
+        const dE = dist * eFactor;
+        totalE += dE;
+        if (typeCode === 4 || typeCode === 5) totalSupportE += dE;
+        else totalModelE += dE;
+        gcodeLines.push(`G1 X${g.x.toFixed(3)} Y${g.y.toFixed(3)} E${totalE.toFixed(4)} F${speedF.toFixed(0)}`);
+        layerMoves.push({ x1: curX, y1: curY, x2: x, y2: y, type: typeCode });
+        totalTimeSec += dist / (speedF / 60);
+      }
+      curX = x; curY = y;
+    };
+
+    // Types: 0=outerWall, 1=innerWall, 2=skin, 3=infill, 4=supportBody, 5=supportIface, 6=travel
+    const emitLoop = (pts, speedF, typeCode, layerMoves, eFactor) => {
+      if (pts.length < 2) return;
+      emitMove(pts[0].x, pts[0].y, speedF, false, 6, layerMoves, eFactor);
+      for (let i = 1; i < pts.length; i++) {
+        emitMove(pts[i].x, pts[i].y, speedF, true, typeCode, layerMoves, eFactor);
+      }
+      emitMove(pts[0].x, pts[0].y, speedF, true, typeCode, layerMoves, eFactor);
+    };
+
+    const emitSegsOptimized = (segs, speedF, typeCode, layerMoves, eFactor, connectDist = 0.35) => {
+      if (!segs.length) return;
+      const used = new Uint8Array(segs.length);
+      for (let done = 0; done < segs.length; done++) {
+        let best = -1, bestD = Infinity, flip = false;
+        for (let i = 0; i < segs.length; i++) {
+          if (used[i]) continue;
+          const s = segs[i];
+          const d1 = (s.x1 - curX) ** 2 + (s.y1 - curY) ** 2;
+          const d2 = (s.x2 - curX) ** 2 + (s.y2 - curY) ** 2;
+          if (d1 < bestD) { bestD = d1; best = i; flip = false; }
+          if (d2 < bestD) { bestD = d2; best = i; flip = true; }
+          if (bestD < 0.5) break;
+        }
+        if (best < 0) break;
+        used[best] = 1;
+        const s = segs[best];
+        const sx = flip ? s.x2 : s.x1, sy = flip ? s.y2 : s.y1;
+        const ex = flip ? s.x1 : s.x2, ey = flip ? s.y1 : s.y2;
+        const gap = Math.hypot(sx - curX, sy - curY);
+        if (gap > 0.05) {
+          emitMove(sx, sy, speedF, gap <= connectDist, typeCode, layerMoves, eFactor);
+        }
+        emitMove(ex, ey, speedF, true, typeCode, layerMoves, eFactor);
+      }
+    };
+
+    for (let li = 0; li < numLayers; li++) {
+      const z = li === 0 ? Math.min(firstLh, maxZ * 0.5) : Math.min(maxZ - 0.01, firstLh + li * lh);
+      const curLh = li === 0 ? firstLh : lh;
+      const eFac = ePerMM(lineW, curLh);
+      const speedF = li === 0 ? fFirst : fPrint;
+      const wallOuterF = li === 0 ? fFirst : Math.max(fFirst, fPrint * 0.75);
+
+      layerLineStarts.push(gcodeLines.length);
+      gcodeLines.push(`;LAYER:${li}`, `;Z:${z.toFixed(3)}`);
+      if (settings.flavor === "marlin" && li % Math.max(1, Math.floor(numLayers / 20)) === 0) {
+        gcodeLines.push(`M73 P${Math.round((li / numLayers) * 100)}`);
+      }
+
+      // Cooling fan control
+      if (li === 0) {
+        gcodeLines.push(`M106 S0 ; fan off on layer 1`);
+      } else if (li === 1) {
+        const fanS = Math.round(settings.fanPercent * 2.55);
+        gcodeLines.push(fanS > 0 ? `M106 S${fanS}` : `M107`);
+      }
+
+      // Move Z
+      curZ = z;
+      gcodeLines.push(`G0 Z${z.toFixed(3)} F1200`);
+
+      // WASM Slicing!
+      const sw0 = performance.now();
+      const segCount = ex.sliceLayer(state.triPtr, state.triCount, z, state.segPtr);
+      wasmSliceTotalMs += (performance.now() - sw0);
+
+      const segView = new Float32Array(ex.memory.buffer, state.segPtr, segCount * 4);
+      const rawLoops = chainSegments(segView, segCount);
+
+      const layerMoves = [];
+
+      // 0) Bed adhesion (Skirt or Brim) on Layer 0
+      if (li === 0 && settings.adhesion !== "none" && rawLoops.length) {
+        const outerLoops = rawLoops.filter(l => l.area > 0);
+        if (settings.adhesion === "skirt") {
+          // Single bounding skirt loop around model
+          const pad = 5.0;
+          const b = state.bounds;
+          const skirt = [
+            { x: b.minX - pad, y: b.minY - pad },
+            { x: b.maxX + pad, y: b.minY - pad },
+            { x: b.maxX + pad, y: b.maxY + pad },
+            { x: b.minX - pad, y: b.maxY + pad }
+          ];
+          emitLoop(skirt, fFirst, 1, layerMoves, eFac);
+        } else if (settings.adhesion === "brim") {
+          for (const ol of outerLoops) {
+            for (let bLoop = 4; bLoop >= 1; bLoop--) {
+              const brimPts = insetLoop(ol.pts, ol.area, -bLoop * lineW);
+              if (brimPts) emitLoop(brimPts, fFirst, 1, layerMoves, eFac);
+            }
+          }
+        }
+      }
+
+      // 1) Support structures first on layer (or after walls - printing support first keeps nozzle clean)
+      const sup = generateLayerSupportPaths(supportMeta, z, li, rawLoops, settings);
+      if (sup.body.length) {
+        emitSegsOptimized(sup.body, speedF * 0.9, 4, layerMoves, eFac * 0.92);
+      }
+      if (sup.iface.length) {
+        emitSegsOptimized(sup.iface, speedF * 0.75, 5, layerMoves, eFac * 0.95);
+      }
+
+      // 2) Wall loops (Outer + Inner perimeters)
+      const outerWalls = [];
+      const innerWalls = [];
+      let innermostLoops = [];
+
+      for (const loop of rawLoops) {
+        const sign = loop.area >= 0 ? 1 : -1;
+        let cur = insetLoop(loop.pts, sign, lineW * 0.5);
+        if (!cur) continue;
+        outerWalls.push(cur);
+
+        let lastValid = cur;
+        for (let w = 1; w < settings.wallLoops; w++) {
+          const next = insetLoop(lastValid, sign, lineW);
+          if (!next) break;
+          innerWalls.push(next);
+          lastValid = next;
+        }
+        const infillBoundary = insetLoop(lastValid, sign, lineW * 0.5) || lastValid;
+        innermostLoops.push({ pts: infillBoundary, area: polygonSignedArea(infillBoundary) });
+      }
+
+      // Print inner walls first, then outer wall for clean exterior surface
+      for (const iw of innerWalls) emitLoop(iw, speedF, 1, layerMoves, eFac);
+      for (const ow of outerWalls) emitLoop(ow, wallOuterF, 0, layerMoves, eFac);
+
+      // 3) Top / Bottom Solid Skin vs Sparse Infill
+      if (innermostLoops.length) {
+        const isSolidLayer = (li < settings.solidLayers) || (li >= numLayers - settings.solidLayers);
+        const skinAngle = (li % 2 === 0) ? 45 : -45;
+        const denseSegs = scanlineClipLoops(innermostLoops, skinAngle, lineW);
+
+        if (isSolidLayer) {
+          emitSegsOptimized(denseSegs, speedF, 2, layerMoves, eFac);
+        } else {
+          // Split dense scanlines into skin regions (near top/bottom surfaces) vs interior
+          const zDown = z - settings.solidLayers * lh;
+          const zUp = z + settings.solidLayers * lh;
+          const skinSegs = [];
+          const infillCandidates = [];
+
+          for (const seg of denseSegs) {
+            const mx = (seg.x1 + seg.x2) * 0.5, my = (seg.y1 + seg.y2) * 0.5;
+            const len = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1);
+            const samples = Math.max(2, Math.min(8, Math.ceil(len / 2.5)));
+            let needsSkin = false;
+            for (let k = 0; k <= samples; k++) {
+              const t = k / samples;
+              const sx = seg.x1 + (seg.x2 - seg.x1) * t;
+              const sy = seg.y1 + (seg.y2 - seg.y1) * t;
+              if (!isSolidAtGrid(supportMeta, sx, sy, zDown) || !isSolidAtGrid(supportMeta, sx, sy, zUp)) {
+                needsSkin = true; break;
+              }
+            }
+            if (needsSkin) skinSegs.push(seg);
+            else infillCandidates.push(seg);
+          }
+
+          if (skinSegs.length) {
+            emitSegsOptimized(skinSegs, speedF, 2, layerMoves, eFac);
+          }
+
+          if (settings.infillDensity > 0 && infillCandidates.length) {
+            const infillSpacing = Math.max(lineW, lineW / (settings.infillDensity / 100));
+            const infillAngle = settings.infillPattern === "grid" ? 45 : ((li % 2 === 0) ? 45 : -45);
+            const sparse = scanlineClipLoops(innermostLoops, infillAngle, infillSpacing);
+            if (settings.infillPattern === "grid") {
+              sparse.push(...scanlineClipLoops(innermostLoops, -45, infillSpacing));
+            }
+            // Keep sparse lines inside interior (exclude already-filled skin regions roughly)
+            const filteredSparse = sparse.filter(seg => {
+              const mx = (seg.x1 + seg.x2) * 0.5, my = (seg.y1 + seg.y2) * 0.5;
+              return isSolidAtGrid(supportMeta, mx, my, zDown) && isSolidAtGrid(supportMeta, mx, my, zUp);
+            });
+            const zigConnect = settings.infillPattern === "zigzag" ? infillSpacing * 2.2 : 0.35;
+            emitSegsOptimized(filteredSparse, speedF, 3, layerMoves, eFac, zigConnect);
+          }
+        }
+      }
+
+      toolpathLayers.push({ z, moves: layerMoves });
+
+      if (li % 8 === 0) {
+        const pct = Math.round(10 + (li / numLayers) * 88);
+        pText.textContent = `スライス中: レイヤー ${li + 1} / ${numLayers}`;
+        pFill.style.width = `${pct}%`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+
+    // End G-code
+    const endBlock = applyTplVars(settings.endGcode);
+    gcodeLines.push(`; === END G-CODE ===`, ...endBlock.split(/\r?\n/));
+
+    const fullGcode = gcodeLines.join("\n");
+    const filMeters = Math.max(0, totalE) / 1000;
+    const filGrams = (Math.max(0, totalE) * filArea / 1000) * settings.filamentDensity;
+    const supRatio = (totalModelE + totalSupportE) > 0
+      ? (totalSupportE / (totalModelE + totalSupportE)) * 100 : 0;
+
+    state.sliced = {
+      layers: toolpathLayers,
+      gcode: fullGcode,
+      gcodeLines,
+      layerLineStarts,
+      stats: {
+        timeSec: totalTimeSec,
+        filMeters,
+        filGrams,
+        numLayers,
+        supRatio,
+        wasmMs: wasmSliceTotalMs,
+        lineCount: gcodeLines.length
+      }
+    };
+
+    Renderer.uploadToolpaths(toolpathLayers);
+    updateSliceResultsUI();
+    toast.classList.remove("show");
+  }
+
+  /* =========================================================================
+   * 8. WEBGL 3D RENDERER (PURE VANILLA WEBGL1 - ZERO DEPENDENCIES)
+   * ========================================================================= */
+  const Renderer = (() => {
+    const canvas = document.getElementById("glCanvas");
+    const gl = canvas.getContext("webgl", { antialias: true, alpha: true });
+
+    const cam = { yaw: 0.72, pitch: 0.55, dist: 240, tx: 0, ty: 0, tz: 20 };
+
+    // Shaders
+    const meshVS = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      uniform mat4 uMVP;
+      varying vec3 vNorm;
+      varying float vZ;
+      void main() {
+        gl_Position = uMVP * vec4(aPos, 1.0);
+        vNorm = aNorm;
+        vZ = aPos.z;
+      }
+    `;
+    const meshFS = `
+      precision mediump float;
+      varying vec3 vNorm;
+      varying float vZ;
+      uniform float uOverhangThresh;
+      uniform float uHighlight;
+      void main() {
+        vec3 n = normalize(vNorm);
+        vec3 l1 = normalize(vec3(0.5, -0.6, 0.8));
+        vec3 l2 = normalize(vec3(-0.6, 0.4, 0.3));
+        float diff = max(dot(n, l1), 0.0) * 0.75 + max(dot(n, l2), 0.0) * 0.3 + 0.25;
+        vec3 base = vec3(0.28, 0.62, 0.96);
+        if (uHighlight > 0.5 && n.z < uOverhangThresh && vZ > 0.15) {
+          base = vec3(0.97, 0.38, 0.36);
+        }
+        gl_FragColor = vec4(base * diff, 1.0);
+      }
+    `;
+
+    const lineVS = `
+      attribute vec3 aPos;
+      attribute vec4 aCol;
+      uniform mat4 uMVP;
+      varying vec4 vCol;
+      void main() {
+        gl_Position = uMVP * vec4(aPos, 1.0);
+        vCol = aCol;
+      }
+    `;
+    const lineFS = `
+      precision mediump float;
+      varying vec4 vCol;
+      uniform float uDim;
+      void main() {
+        gl_FragColor = vec4(vCol.rgb * uDim, vCol.a);
+      }
+    `;
+
+    function compileProg(vsSrc, fsSrc) {
+      const sh = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        return s;
+      };
+      const p = gl.createProgram();
+      gl.attachShader(p, sh(gl.VERTEX_SHADER, vsSrc));
+      gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fsSrc));
+      gl.linkProgram(p);
+      return p;
+    }
+
+    const meshProg = compileProg(meshVS, meshFS);
+    const lineProg = compileProg(lineVS, lineFS);
+
+    const meshPosBuf = gl.createBuffer();
+    const meshNormBuf = gl.createBuffer();
+    let meshVertCount = 0;
+
+    const bedBuf = gl.createBuffer();
+    let bedVertCount = 0;
+
+    const tpBuf = gl.createBuffer();
+    const tpTravelBuf = gl.createBuffer();
+    let layerOffsets = []; // { extStart, extEnd, trvStart, trvEnd }
+
+    function mat4Mul(a, b) {
+      const o = new Float32Array(16);
+      for (let c = 0; c < 4; c++) {
+        for (let r = 0; r < 4; r++) {
+          o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+        }
+      }
+      return o;
+    }
+
+    function perspective(fovRad, aspect, near, far) {
+      const f = 1 / Math.tan(fovRad / 2), nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+
+    function lookAt(eye, target) {
+      const zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+      const zLen = Math.hypot(zx, zy, zz) || 1;
+      const z0 = zx / zLen, z1 = zy / zLen, z2 = zz / zLen;
+      // up = (0, 0, 1)
+      let xx = -z1, xy = z0, xz = 0; // cross((0,0,1), z)
+      const xLen = Math.hypot(xx, xy, xz) || 1;
+      xx /= xLen; xy /= xLen;
+      const yx = z1 * xz - z2 * xy, yy = z2 * xx - z0 * xz, yz = z0 * xy - z1 * xx;
+      return new Float32Array([
+        xx, yx, z0, 0,
+        xy, yy, z1, 0,
+        xz, yz, z2, 0,
+        -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+        -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+        -(z0 * eye[0] + z1 * eye[1] + z2 * eye[2]),
+        1
+      ]);
+    }
+
+    function rebuildBedGrid(bedX, bedY, bedZ, bedShape = "rect") {
+      const hx = bedX * 0.5, hy = bedY * 0.5;
+      const data = [];
+      const pushLine = (x1, y1, z1, x2, y2, z2, r, g, b, a = 1) => {
+        data.push(x1, y1, z1, r, g, b, a, x2, y2, z2, r, g, b, a);
+      };
+      const step = 10;
+
+      if (bedShape === "round") {
+        const R = Math.min(hx, hy);
+        // Clipped XY grid inside circle
+        for (let x = -Math.floor(R / step) * step; x <= R + 0.01; x += step) {
+          const maxY = Math.sqrt(Math.max(0, R * R - x * x));
+          if (maxY < 1) continue;
+          const major = Math.abs(Math.round(x) % 50) === 0;
+          const c = major ? 0.28 : 0.16;
+          pushLine(x, -maxY, 0, x, maxY, 0, c, c + 0.04, c + 0.09, 0.8);
+        }
+        for (let y = -Math.floor(R / step) * step; y <= R + 0.01; y += step) {
+          const maxX = Math.sqrt(Math.max(0, R * R - y * y));
+          if (maxX < 1) continue;
+          const major = Math.abs(Math.round(y) % 50) === 0;
+          const c = major ? 0.28 : 0.16;
+          pushLine(-maxX, y, 0, maxX, y, 0, c, c + 0.04, c + 0.09, 0.8);
+        }
+        const segs = 64;
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * Math.PI * 2;
+          const a1 = ((i + 1) / segs) * Math.PI * 2;
+          pushLine(R * Math.cos(a0), R * Math.sin(a0), 0, R * Math.cos(a1), R * Math.sin(a1), 0, 0.35, 0.65, 0.95, 0.9);
+          pushLine(R * Math.cos(a0), R * Math.sin(a0), bedZ, R * Math.cos(a1), R * Math.sin(a1), bedZ, 0.22, 0.28, 0.36, 0.45);
+        }
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2;
+          pushLine(R * Math.cos(a), R * Math.sin(a), 0, R * Math.cos(a), R * Math.sin(a), bedZ, 0.22, 0.28, 0.36, 0.45);
+        }
+      } else {
+        for (let x = -hx; x <= hx + 0.01; x += step) {
+          const major = Math.abs(Math.round(x) % 50) === 0;
+          const c = major ? 0.28 : 0.16;
+          pushLine(x, -hy, 0, x, hy, 0, c, c + 0.04, c + 0.09, 0.8);
+        }
+        for (let y = -hy; y <= hy + 0.01; y += step) {
+          const major = Math.abs(Math.round(y) % 50) === 0;
+          const c = major ? 0.28 : 0.16;
+          pushLine(-hx, y, 0, hx, y, 0, c, c + 0.04, c + 0.09, 0.8);
+        }
+        // Build plate outline & Z-volume pillars
+        pushLine(-hx, -hy, 0, hx, -hy, 0, 0.35, 0.65, 0.95, 0.9);
+        pushLine( hx, -hy, 0, hx,  hy, 0, 0.35, 0.65, 0.95, 0.9);
+        pushLine( hx,  hy, 0,-hx,  hy, 0, 0.35, 0.65, 0.95, 0.9);
+        pushLine(-hx,  hy, 0,-hx, -hy, 0, 0.35, 0.65, 0.95, 0.9);
+
+        for (const [cx, cy] of [[-hx,-hy],[hx,-hy],[hx,hy],[-hx,hy]]) {
+          pushLine(cx, cy, 0, cx, cy, bedZ, 0.22, 0.28, 0.36, 0.45);
+        }
+        pushLine(-hx, -hy, bedZ, hx, -hy, bedZ, 0.22, 0.28, 0.36, 0.45);
+        pushLine( hx, -hy, bedZ, hx,  hy, bedZ, 0.22, 0.28, 0.36, 0.45);
+        pushLine( hx,  hy, bedZ,-hx,  hy, bedZ, 0.22, 0.28, 0.36, 0.45);
+        pushLine(-hx,  hy, bedZ,-hx, -hy, bedZ, 0.22, 0.28, 0.36, 0.45);
+      }
+
+      // Origin axes
+      const ox = document.getElementById("originCenter").checked ? 0 : -hx;
+      const oy = document.getElementById("originCenter").checked ? 0 : -hy;
+      pushLine(ox, oy, 0.1, ox + 25, oy, 0.1, 0.95, 0.3, 0.3, 1);
+      pushLine(ox, oy, 0.1, ox, oy + 25, 0.1, 0.3, 0.9, 0.4, 1);
+      pushLine(ox, oy, 0.1, ox, oy, 25.1, 0.3, 0.6, 1.0, 1);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, bedBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      bedVertCount = data.length / 7;
+    }
+
+    function uploadModelFromWasm(triPtr, triCount) {
+      const ex = WasmEngine.getExports();
+      const memF32 = new Float32Array(ex.memory.buffer, triPtr, triCount * 12);
+      const pos = new Float32Array(triCount * 9);
+      const norm = new Float32Array(triCount * 9);
+      for (let i = 0; i < triCount; i++) {
+        const s = i * 12, d = i * 9;
+        const nx = memF32[s], ny = memF32[s + 1], nz = memF32[s + 2];
+        pos[d] = memF32[s + 3]; pos[d + 1] = memF32[s + 4]; pos[d + 2] = memF32[s + 5];
+        pos[d + 3] = memF32[s + 6]; pos[d + 4] = memF32[s + 7]; pos[d + 5] = memF32[s + 8];
+        pos[d + 6] = memF32[s + 9]; pos[d + 7] = memF32[s + 10]; pos[d + 8] = memF32[s + 11];
+        norm[d] = nx; norm[d + 1] = ny; norm[d + 2] = nz;
+        norm[d + 3] = nx; norm[d + 4] = ny; norm[d + 5] = nz;
+        norm[d + 6] = nx; norm[d + 7] = ny; norm[d + 8] = nz;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshNormBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
+      meshVertCount = triCount * 3;
+      cam.tz = Math.max(8, state.bounds.maxZ * 0.45);
+      const span = Math.max(state.bounds.maxX - state.bounds.minX, state.bounds.maxY - state.bounds.minY, state.bounds.maxZ, 40);
+      cam.dist = Math.max(80, span * 2.3);
+    }
+
+    const COLORS = {
+      0: [0.98, 0.56, 0.24, 1.0], // outer wall (orange)
+      1: [0.98, 0.80, 0.20, 1.0], // inner wall (yellow)
+      2: [0.22, 0.78, 0.98, 1.0], // top/bottom skin (cyan)
+      3: [0.38, 0.52, 0.96, 0.9], // sparse infill (blue)
+      4: [0.20, 0.83, 0.60, 1.0], // support body (emerald)
+      5: [0.64, 0.90, 0.21, 1.0], // support interface (lime)
+      6: [0.55, 0.62, 0.72, 0.45] // travel
+    };
+
+    function uploadToolpaths(layers) {
+      const extData = [];
+      const trvData = [];
+      layerOffsets = [];
+      for (const layer of layers) {
+        const extStart = extData.length / 7;
+        const trvStart = trvData.length / 7;
+        const z = layer.z;
+        for (const m of layer.moves) {
+          const col = COLORS[m.type] || COLORS[0];
+          const dst = (m.type === 6) ? trvData : extData;
+          dst.push(m.x1, m.y1, z, col[0], col[1], col[2], col[3]);
+          dst.push(m.x2, m.y2, z, col[0], col[1], col[2], col[3]);
+        }
+        layerOffsets.push({
+          extStart, extEnd: extData.length / 7,
+          trvStart, trvEnd: trvData.length / 7
+        });
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, tpBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(extData), gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ARRAY_BUFFER, tpTravelBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(trvData), gl.STATIC_DRAW);
+    }
+
+    function drawLines(buf, startVert, countVert, mvp, dim = 1.0) {
+      if (countVert <= 0) return;
+      gl.useProgram(lineProg);
+      gl.uniformMatrix4fv(gl.getUniformLocation(lineProg, "uMVP"), false, mvp);
+      gl.uniform1f(gl.getUniformLocation(lineProg, "uDim"), dim);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      const aPos = gl.getAttribLocation(lineProg, "aPos");
+      const aCol = gl.getAttribLocation(lineProg, "aCol");
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(aCol);
+      gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, 28, 12);
+      gl.drawArrays(gl.LINES, startVert, countVert);
+    }
+
+    function frame() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+        canvas.width = w * dpr; canvas.height = h * dpr;
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+      const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+      const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+      const eye = [
+        cam.tx + cam.dist * cp * sy,
+        cam.ty - cam.dist * cp * cy,
+        cam.tz + cam.dist * sp
+      ];
+      const proj = perspective(45 * Math.PI / 180, (w || 1) / (h || 1), 1.0, 4000);
+      const view = lookAt(eye, [cam.tx, cam.ty, cam.tz]);
+      const mvp = mat4Mul(proj, view);
+
+      // Bed grid
+      drawLines(bedBuf, 0, bedVertCount, mvp, 1.0);
+
+      if (state.viewMode === "model" && meshVertCount > 0) {
+        gl.useProgram(meshProg);
+        gl.uniformMatrix4fv(gl.getUniformLocation(meshProg, "uMVP"), false, mvp);
+        const angle = parseFloat(document.getElementById("overhangAngle").value) || 45;
+        gl.uniform1f(gl.getUniformLocation(meshProg, "uOverhangThresh"), -Math.sin(angle * Math.PI / 180));
+        gl.uniform1f(gl.getUniformLocation(meshProg, "uHighlight"), document.getElementById("showOverhang").checked ? 1.0 : 0.0);
+
+        const aPos = gl.getAttribLocation(meshProg, "aPos");
+        gl.bindBuffer(gl.ARRAY_BUFFER, meshPosBuf);
+        gl.enableVertexAttribArray(aPos);
+        gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+
+        const aNorm = gl.getAttribLocation(meshProg, "aNorm");
+        gl.bindBuffer(gl.ARRAY_BUFFER, meshNormBuf);
+        gl.enableVertexAttribArray(aNorm);
+        gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+
+        gl.drawArrays(gl.TRIANGLES, 0, meshVertCount);
+      } else if (state.viewMode === "toolpath" && layerOffsets.length) {
+        const curIdx = Math.min(layerOffsets.length - 1, Math.max(0, (parseInt(document.getElementById("layerSlider").value, 10) || 1) - 1));
+        const cur = layerOffsets[curIdx];
+        // Draw prior layers slightly dimmed, active layer at 100% brightness
+        if (cur.extStart > 0) drawLines(tpBuf, 0, cur.extStart, mvp, 0.55);
+        drawLines(tpBuf, cur.extStart, cur.extEnd - cur.extStart, mvp, 1.15);
+        if (document.getElementById("toggleTravels").checked) {
+          drawLines(tpTravelBuf, cur.trvStart, cur.trvEnd - cur.trvStart, mvp, 1.0);
+        }
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    // Orbit / Pan / Zoom interactions
+    let dragMode = 0, lx = 0, ly = 0;
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    canvas.addEventListener("mousedown", e => {
+      dragMode = e.button === 2 || e.shiftKey ? 2 : 1;
+      lx = e.clientX; ly = e.clientY;
+    });
+    window.addEventListener("mouseup", () => { dragMode = 0; });
+    window.addEventListener("mousemove", e => {
+      if (!dragMode) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly;
+      lx = e.clientX; ly = e.clientY;
+      if (dragMode === 1) {
+        cam.yaw -= dx * 0.008;
+        cam.pitch = Math.max(-1.45, Math.min(1.5, cam.pitch + dy * 0.008));
+      } else {
+        const s = cam.dist * 0.0014;
+        const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+        cam.tx -= (dx * cy) * s;
+        cam.ty -= (dx * sy) * s;
+        cam.tz += dy * s;
+      }
+    });
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      cam.dist = Math.max(25, Math.min(1500, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
+    }, { passive: false });
+
+    requestAnimationFrame(frame);
+    return { rebuildBedGrid, uploadModelFromWasm, uploadToolpaths };
+  })();
+
+  /* =========================================================================
+   * 9. UI BINDINGS & CONTROLLER
+   * ========================================================================= */
+  function getBrands() {
+    const map = new Map();
+    for (const p of PRINTERS) {
+      map.set(p.brand, (map.get(p.brand) || 0) + 1);
+    }
+    return Array.from(map.entries()); // [brand, count]
+  }
+
+  function populatePrinters() {
+    const bMain = document.getElementById("brandSelect");
+    const bQuick = document.getElementById("brandQuickSelect");
+    bMain.innerHTML = ""; bQuick.innerHTML = "";
+    const brands = getBrands();
+    for (const [brand, count] of brands) {
+      bMain.add(new Option(`${brand} (${count}機種)`, brand));
+      bQuick.add(new Option(`${brand} (${count})`, brand));
+    }
+    document.getElementById("printerCountBadge").textContent = `${brands.length}メーカー / ${PRINTERS.length}機種`;
+    applyPrinterPreset("bambu_a1");
+  }
+
+  function populateModelsForBrand(brand, searchQuery = "") {
+    const selMain = document.getElementById("printerSelect");
+    const selQuick = document.getElementById("printerQuickSelect");
+    const q = searchQuery.trim().toLowerCase();
+
+    // Main sidebar dropdown supports global search when query is non-empty
+    selMain.innerHTML = "";
+    const mainList = q
+      ? PRINTERS.filter(p => p.name.toLowerCase().includes(q) || p.brand.toLowerCase().includes(q) || p.model.toLowerCase().includes(q))
+      : PRINTERS.filter(p => p.brand === brand);
+
+    for (const p of mainList) {
+      const dimLabel = p.bedShape === "round" ? `Ø${p.bedX}×${p.bedZ}` : `${p.bedX}×${p.bedY}×${p.bedZ}`;
+      const label = q ? `[${p.brand}] ${p.model} (${dimLabel})` : `${p.model} (${dimLabel})`;
+      selMain.add(new Option(label, p.id));
+    }
+    if (!mainList.length) {
+      selMain.add(new Option("一致する機種がありません", ""));
+    }
+
+    // Topbar quick dropdown always shows the selected brand's models
+    selQuick.innerHTML = "";
+    for (const p of PRINTERS.filter(x => x.brand === brand)) {
+      const dimLabel = p.bedShape === "round" ? `Ø${p.bedX}×${p.bedZ}` : `${p.bedX}×${p.bedY}×${p.bedZ}`;
+      selQuick.add(new Option(`${p.model} (${dimLabel})`, p.id));
+    }
+    return mainList;
+  }
+
+  function applyBrand(brand) {
+    document.getElementById("printerSearch").value = "";
+    document.getElementById("brandSelect").value = brand;
+    document.getElementById("brandQuickSelect").value = brand;
+    const list = populateModelsForBrand(brand);
+    if (list.length) applyPrinterPreset(list[0].id);
+  }
+
+  function applyPrinterPreset(id) {
+    const p = PRINTERS.find(x => x.id === id) || PRINTERS[0];
+    document.getElementById("brandSelect").value = p.brand;
+    document.getElementById("brandQuickSelect").value = p.brand;
+    const q = document.getElementById("printerSearch").value;
+    populateModelsForBrand(p.brand, q);
+    document.getElementById("printerSelect").value = p.id;
+    document.getElementById("printerQuickSelect").value = p.id;
+    document.getElementById("bedX").value = p.bedX;
+    document.getElementById("bedY").value = p.bedY;
+    document.getElementById("bedZ").value = p.bedZ;
+    document.getElementById("bedShape").value = p.bedShape;
+    document.getElementById("originCenter").checked = p.originCenter;
+    document.getElementById("fwFlavor").value = p.flavor;
+    document.getElementById("driveType").value = p.drive;
+    document.getElementById("enableAbl").checked = p.abl;
+    document.getElementById("retractDist").value = p.retract;
+    document.getElementById("retractSpeed").value = p.retractSpeed;
+    document.getElementById("printSpeed").value = p.printSpeed;
+    document.getElementById("firstSpeed").value = p.firstSpeed;
+    document.getElementById("travelSpeed").value = p.travelSpeed;
+    document.getElementById("startGcodeBox").value = p.startGcode;
+    document.getElementById("endGcodeBox").value = p.endGcode;
+    refreshPrinterView();
+  }
+
+  function refreshPrinterView() {
+    const s = getSettings();
+    Renderer.rebuildBedGrid(s.bedX, s.bedY, s.bedZ, s.bedShape);
+    const dimTxt = s.bedShape === "round" ? `Ø${s.bedX} × H${s.bedZ} mm (円形)` : `${s.bedX} × ${s.bedY} × ${s.bedZ} mm`;
+    document.getElementById("printerSummary").innerHTML =
+      `<div>機種: <code>${s.printerName}</code></div>` +
+      `<div>造形エリア: <code>${dimTxt}</code></div>` +
+      `<div>方式: <code>${s.drive === "direct" ? "Direct" : "Bowden"}</code> / <code>${s.flavor.toUpperCase()}</code></div>` +
+      `<div>温度: ノズル <code>${s.nozzleTemp}℃</code> / ベッド <code>${s.bedTemp}℃</code></div>`;
+    updateViewportInfo();
+  }
+
+  function updateViewportInfo() {
+    const card = document.getElementById("vpInfoCard");
+    if (!state.rawTris) {
+      card.innerHTML = `<div>STLファイルをドラッグ＆ドロップ、または上のボタンから読み込んでください</div>`;
+      return;
+    }
+    const b = state.bounds;
+    const sx = (b.maxX - b.minX), sy = (b.maxY - b.minY), sz = (b.maxZ - b.minZ);
+    const s = getSettings();
+    let outOfBounds = sz > s.bedZ;
+    if (s.bedShape === "round") {
+      const rLimit = Math.min(s.bedX, s.bedY) * 0.5;
+      const rModel = Math.hypot(Math.max(Math.abs(b.minX), Math.abs(b.maxX)), Math.max(Math.abs(b.minY), Math.abs(b.maxY)));
+      outOfBounds = outOfBounds || rModel > rLimit;
+    } else {
+      outOfBounds = outOfBounds || sx > s.bedX || sy > s.bedY;
+    }
+    const areaDesc = s.bedShape === "round" ? `Ø${s.bedX}×${s.bedZ}mm` : `${s.bedX}×${s.bedY}×${s.bedZ}mm`;
+    card.innerHTML =
+      `<div><strong>${state.fileName}</strong> — ${state.triCount.toLocaleString()} 三角形</div>` +
+      `<div>サイズ: ${sx.toFixed(1)} × ${sy.toFixed(1)} × ${sz.toFixed(1)} mm (スケール ${Math.round(state.scale * 100)}%)</div>` +
+      (outOfBounds ? `<div class="warn-banner">⚠ モデルが選択機種の造形エリア (${areaDesc}) を超えています！</div>` : "");
+  }
+
+  function setViewMode(mode) {
+    state.viewMode = mode;
+    document.getElementById("modeModel").classList.toggle("active", mode === "model");
+    document.getElementById("modeToolpath").classList.toggle("active", mode === "toolpath");
+    document.getElementById("layerBar").classList.toggle("hidden", mode !== "toolpath");
+    document.getElementById("toolpathControls").style.display = mode === "toolpath" ? "flex" : "none";
+
+    const leg = document.getElementById("legendBar");
+    if (mode === "model") {
+      leg.innerHTML =
+        `<span class="leg-item"><span class="leg-swatch" style="background:#60a5fa"></span>モデル</span>` +
+        `<span class="leg-item"><span class="leg-swatch" style="background:#f87171"></span>オーバーハング要サポート</span>`;
+    } else {
+      leg.innerHTML =
+        `<span class="leg-item"><span class="leg-swatch" style="background:#fb923c"></span>外壁</span>` +
+        `<span class="leg-item"><span class="leg-swatch" style="background:#facc15"></span>内壁</span>` +
+        `<span class="leg-item"><span class="leg-swatch" style="background:#38bdf8"></span>上下スキン</span>` +
+        `<span class="leg-item"><span class="leg-swatch" style="background:#6366f1"></span>インフィル</span>` +
+        `<span class="leg-item"><span class="leg-swatch" style="background:#34d399"></span>サポート本体</span>` +
+        `<span class="leg-item"><span class="leg-swatch" style="background:#a3e635"></span>サポート天井</span>`;
+    }
+  }
+
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.round(sec));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m}m ${r}s`;
+  }
+
+  function updateSliceResultsUI() {
+    if (!state.sliced) return;
+    const { stats, layers } = state.sliced;
+    document.getElementById("statTime").textContent = formatDuration(stats.timeSec);
+    document.getElementById("statFilament").textContent = `${stats.filMeters.toFixed(2)}m (${stats.filGrams.toFixed(1)}g)`;
+    document.getElementById("statLayers").textContent = `${stats.numLayers}`;
+    document.getElementById("statSupport").textContent = `${stats.supRatio.toFixed(1)}%`;
+    document.getElementById("statWasmMs").textContent = `${stats.wasmMs.toFixed(1)} ms`;
+    document.getElementById("statLines").textContent = stats.lineCount.toLocaleString();
+
+    const slider = document.getElementById("layerSlider");
+    slider.min = 1;
+    slider.max = layers.length;
+    slider.value = layers.length;
+    updateLayerLabel();
+
+    document.getElementById("btnDownload").disabled = false;
+    document.getElementById("btnCopyGcode").disabled = false;
+    document.getElementById("modeToolpath").disabled = false;
+    setViewMode("toolpath");
+    updateGcodePreview();
+  }
+
+  function updateLayerLabel() {
+    if (!state.sliced) return;
+    const val = parseInt(document.getElementById("layerSlider").value, 10) || 1;
+    const layer = state.sliced.layers[val - 1];
+    document.getElementById("layerNumLabel").textContent = `${val}/${state.sliced.layers.length}`;
+    document.getElementById("layerZLabel").textContent = `${layer ? layer.z.toFixed(2) : "0.00"}mm`;
+    if (document.getElementById("gcodeInspectMode").value === "layer") {
+      updateGcodePreview();
+    }
+  }
+
+  function updateGcodePreview() {
+    if (!state.sliced) return;
+    const mode = document.getElementById("gcodeInspectMode").value;
+    const lines = state.sliced.gcodeLines;
+    const pre = document.getElementById("gcodePreview");
+    if (mode === "head") {
+      pre.textContent = lines.slice(0, 120).join("\n") + (lines.length > 120 ? "\n; ... (省略)" : "");
+    } else if (mode === "tail") {
+      pre.textContent = lines.slice(Math.max(0, lines.length - 80)).join("\n");
+    } else {
+      const li = Math.max(0, (parseInt(document.getElementById("layerSlider").value, 10) || 1) - 1);
+      const start = state.sliced.layerLineStarts[li] ?? 0;
+      const end = state.sliced.layerLineStarts[li + 1] ?? lines.length;
+      const slice = lines.slice(start, Math.min(end, start + 140));
+      pre.textContent = slice.join("\n") + (end - start > 140 ? `\n; ... (+${end - start - 140} 行)` : "");
+    }
+  }
+
+  function loadModel(tris, name) {
+    state.rawTris = tris;
+    state.fileName = name;
+    state.scale = 1.0;
+    state.rotX = 0; state.rotY = 0; state.rotZ = 0;
+    document.getElementById("modelScale").value = 100;
+    document.getElementById("scaleVal").textContent = "100%";
+    uploadRawMeshToWasm();
+  }
+
+  async function handleFile(file) {
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const tris = parseSTL(buf);
+      loadModel(tris, file.name);
+    } catch (err) {
+      alert("STL読み込みエラー: " + err.message);
+    }
+  }
+
+  // Event Wiring
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+  });
+
+  document.getElementById("brandSelect").addEventListener("change", e => applyBrand(e.target.value));
+  document.getElementById("brandQuickSelect").addEventListener("change", e => applyBrand(e.target.value));
+  document.getElementById("printerSelect").addEventListener("change", e => { if (e.target.value) applyPrinterPreset(e.target.value); });
+  document.getElementById("printerQuickSelect").addEventListener("change", e => {
+    document.getElementById("printerSearch").value = "";
+    applyPrinterPreset(e.target.value);
+  });
+  document.getElementById("printerSearch").addEventListener("input", e => {
+    const q = e.target.value;
+    const brand = document.getElementById("brandSelect").value;
+    const prevId = document.getElementById("printerQuickSelect").value;
+    const matches = populateModelsForBrand(brand, q);
+    if (q.trim()) {
+      if (matches.length) applyPrinterPreset(matches[0].id);
+    } else if (prevId) {
+      document.getElementById("printerSelect").value = prevId;
+    }
+  });
+  ["bedX", "bedY", "bedZ", "bedShape", "originCenter", "fwFlavor", "driveType", "nozzleTemp", "bedTemp"].forEach(id => {
+    document.getElementById(id).addEventListener("change", refreshPrinterView);
+  });
+
+  document.getElementById("filamentSelect").addEventListener("change", e => {
+    const f = FILAMENTS[e.target.value];
+    if (!f) return;
+    document.getElementById("nozzleTemp").value = f.nozzle;
+    document.getElementById("bedTemp").value = f.bed;
+    document.getElementById("fanPercent").value = f.fan;
+    refreshPrinterView();
+  });
+
+  document.getElementById("infillDensity").addEventListener("input", e => {
+    document.getElementById("infillVal").textContent = `${e.target.value}%`;
+  });
+  document.getElementById("overhangAngle").addEventListener("input", e => {
+    document.getElementById("overhangVal").textContent = `${e.target.value}°`;
+  });
+  document.getElementById("supportDensity").addEventListener("input", e => {
+    document.getElementById("supDensityVal").textContent = `${e.target.value}%`;
+  });
+  document.getElementById("modelScale").addEventListener("input", e => {
+    state.scale = parseFloat(e.target.value) / 100;
+    document.getElementById("scaleVal").textContent = `${e.target.value}%`;
+    uploadRawMeshToWasm();
+  });
+
+  document.getElementById("rotX90").addEventListener("click", () => { state.rotX = (state.rotX + 90) % 360; uploadRawMeshToWasm(); });
+  document.getElementById("rotY90").addEventListener("click", () => { state.rotY = (state.rotY + 90) % 360; uploadRawMeshToWasm(); });
+  document.getElementById("rotZ90").addEventListener("click", () => { state.rotZ = (state.rotZ + 90) % 360; uploadRawMeshToWasm(); });
+  document.getElementById("btnResetTransform").addEventListener("click", () => {
+    state.scale = 1.0; state.rotX = 0; state.rotY = 0; state.rotZ = 0;
+    document.getElementById("modelScale").value = 100;
+    document.getElementById("scaleVal").textContent = "100%";
+    uploadRawMeshToWasm();
+  });
+
+  document.getElementById("btnImportStl").addEventListener("click", () => document.getElementById("stlFileInput").click());
+  document.getElementById("stlFileInput").addEventListener("change", e => handleFile(e.target.files[0]));
+  document.getElementById("sampleSelect").addEventListener("change", e => {
+    if (!e.target.value) return;
+    const names = { arch: "sample_overhang_bridge.stl", bracket: "sample_T_bracket.stl", cube: "sample_cube_20mm.stl" };
+    loadModel(buildSampleModel(e.target.value), names[e.target.value]);
+    e.target.value = "";
+  });
+
+  // Drag and Drop STL
+  const vp = document.getElementById("viewportWrap");
+  const dropOv = document.getElementById("dropOverlay");
+  vp.addEventListener("dragover", e => { e.preventDefault(); dropOv.classList.add("show"); });
+  vp.addEventListener("dragleave", e => { if (e.target === dropOv || !vp.contains(e.relatedTarget)) dropOv.classList.remove("show"); });
+  vp.addEventListener("drop", e => {
+    e.preventDefault(); dropOv.classList.remove("show");
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+
+  document.getElementById("modeModel").addEventListener("click", () => setViewMode("model"));
+  document.getElementById("modeToolpath").addEventListener("click", () => { if (state.sliced) setViewMode("toolpath"); });
+  document.getElementById("layerSlider").addEventListener("input", updateLayerLabel);
+  document.getElementById("gcodeInspectMode").addEventListener("change", updateGcodePreview);
+
+  document.getElementById("btnPlayLayers").addEventListener("click", () => {
+    if (!state.sliced) return;
+    const btn = document.getElementById("btnPlayLayers");
+    if (state.playing) {
+      clearInterval(state.playTimer);
+      state.playing = false; btn.textContent = "▶";
+      return;
+    }
+    const slider = document.getElementById("layerSlider");
+    if (parseInt(slider.value, 10) >= state.sliced.layers.length) slider.value = 1;
+    state.playing = true; btn.textContent = "❚❚";
+    state.playTimer = setInterval(() => {
+      let v = parseInt(slider.value, 10) + 1;
+      if (v > state.sliced.layers.length) {
+        clearInterval(state.playTimer);
+        state.playing = false; btn.textContent = "▶";
+        return;
+      }
+      slider.value = v;
+      updateLayerLabel();
+    }, 55);
+  });
+
+  document.getElementById("btnSlice").addEventListener("click", runSlicer);
+  document.getElementById("btnDownload").addEventListener("click", () => {
+    if (!state.sliced) return;
+    const base = (state.fileName || "model").replace(/\.stl$/i, "");
+    const pId = document.getElementById("printerSelect").value;
+    const blob = new Blob([state.sliced.gcode], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${base}_${pId}.gcode`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById("btnCopyGcode").addEventListener("click", async () => {
+    if (!state.sliced) return;
+    await navigator.clipboard.writeText(state.sliced.gcode);
+    const b = document.getElementById("btnCopyGcode");
+    b.textContent = "コピー済";
+    setTimeout(() => { b.textContent = "コピー"; }, 1200);
+  });
+
+  // Boot WASM & Load initial demo model so user can test immediately
+  (async () => {
+    populatePrinters();
+    try {
+      const { bytesLen } = await WasmEngine.init();
+      document.getElementById("wasmStatusText").textContent = `WASM Ready (${bytesLen} B)`;
+      // Load default Overhang Bridge sample so viewport & support preview are immediately alive
+      loadModel(buildSampleModel("arch"), "sample_overhang_bridge.stl");
+    } catch (err) {
+      const badge = document.getElementById("wasmBadge");
+      badge.classList.add("err");
+      document.getElementById("wasmStatusText").textContent = "WASM Error: " + err.message;
+      console.error(err);
+    }
+  })();
+})();
+</script>
+</body>
+</html>

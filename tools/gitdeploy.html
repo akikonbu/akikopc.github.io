@@ -1,0 +1,323 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GitDeploy</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#0b1120;--panel:#111b2d;--border:#26354c;--text:#f1f5f9;--muted:#91a2b9;--blue:#3984f7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+.container{max-width:850px;margin:auto;padding:35px 20px 70px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:55px}
+.logo{display:flex;align-items:center;gap:11px;font-weight:800;font-size:20px}
+.logo-icon{width:39px;height:39px;border-radius:12px;background:#1d2c45;display:grid;place-items:center;font-size:22px}
+.status{border:1px solid #245b4c;color:#45d7a1;background:#10332c;padding:7px 13px;border-radius:30px;font-size:12px}
+.hero{text-align:center;margin-bottom:36px}
+.hero h1{font-size:clamp(32px,7vw,48px);margin:0 0 12px;letter-spacing:-1.7px}
+.hero h1 span{color:#65a5ff}
+.hero p{color:var(--muted);font-size:14px;line-height:1.7}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:17px;padding:23px;margin-bottom:18px}
+.section-title{font-size:14px;font-weight:750;margin-bottom:19px}
+.field{margin-bottom:16px}
+.field label{display:block;font-size:12px;color:#b8c5d8;margin-bottom:8px}
+input{width:100%;padding:13px 14px;border-radius:9px;border:1px solid var(--border);background:#0c1627;color:white;font-size:14px;outline:none}
+input:focus{border-color:var(--blue)}
+input::placeholder{color:#62738b}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.hint{font-size:11px;color:var(--muted);margin-top:7px;line-height:1.6}
+a{color:#72aaff;text-decoration:none}
+.upload{border:1.5px dashed #3a5275;background:#0d192b;padding:35px 15px;border-radius:13px;text-align:center;transition:.2s;cursor:pointer}
+.upload:hover,.upload.drag{border-color:#65a5ff;background:#122542}
+.cloud{font-size:35px;margin-bottom:12px}
+.upload strong{font-size:14px;display:block}
+.upload p{font-size:12px;color:var(--muted);margin:9px 0 15px}
+.upload-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}
+.btn{border:0;border-radius:9px;padding:12px 17px;font-size:13px;font-weight:700;cursor:pointer;transition:.2s}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-secondary{background:#243650;color:#e3ecf9}
+.btn-primary{background:var(--blue);color:white}
+.btn-primary:hover:not(:disabled){background:#5597ff}
+.btn-full{width:100%;padding:15px;font-size:14px}
+.file-list{margin-top:17px;display:none}
+.file-head{display:flex;justify-content:space-between;font-size:12px;margin-bottom:10px}
+.file-items{max-height:190px;overflow:auto;background:#0c1627;border-radius:9px;padding:8px}
+.file-item{display:flex;justify-content:space-between;gap:10px;padding:7px 5px;font-size:11px;color:#b9c8db;border-bottom:1px solid #1d2a3d}
+.file-size{color:#778ba7;white-space:nowrap}
+.progress-wrap{display:none;margin-top:19px}
+.progress-info{display:flex;justify-content:space-between;font-size:12px;margin-bottom:9px}
+.progress-bar{height:7px;background:#26364e;border-radius:20px;overflow:hidden}
+.progress-fill{height:100%;width:0;background:linear-gradient(90deg,#3984f7,#43d6a3);border-radius:20px;transition:width .2s}
+.log{background:#08111e;border:1px solid #202e42;border-radius:10px;padding:13px;height:155px;overflow:auto;font:11px/1.9 monospace;color:#a9bbd1}
+.log-line{display:block}
+.log-line.success{color:#48d6a0}
+.log-line.error{color:#ff7777}
+.log-line.info{color:#77adff}
+.result{display:none;margin-top:15px;padding:15px;border:1px solid #24634e;background:#102c26;border-radius:10px}
+.result a{font-size:13px;word-break:break-all}
+.warning{padding:12px;border-radius:9px;background:#292316;border:1px solid #5a4924;color:#dfc58b;font-size:11px;line-height:1.7;margin-top:15px}
+footer{text-align:center;color:#586981;font-size:11px;margin-top:35px}
+@media(max-width:550px){.container{padding:23px 14px 50px}header{margin-bottom:40px}.card{padding:17px}.grid{grid-template-columns:1fr}.hero h1{font-size:35px}}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<div class="logo"><div class="logo-icon">⌘</div>GitDeploy</div>
+<div class="status" id="status">● Ready</div>
+</header>
+
+<section class="hero">
+<h1>Deploy to <span>GitHub.</span></h1>
+<p>Upload your project and publish it directly to GitHub.<br>Simple, fast and secure deployment.</p>
+</section>
+
+<div class="card">
+<div class="section-title">01 / GitHub Authentication</div>
+<div class="field">
+<label>Personal Access Token</label>
+<input id="token" type="password" placeholder="github_pat_••••••••••••••••" autocomplete="off">
+<div class="hint">Fine-grained PAT with Contents: Read and write permission. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Generate token ↗</a></div>
+</div>
+</div>
+
+<div class="card">
+<div class="section-title">02 / Repository Settings</div>
+<div class="grid">
+<div class="field">
+<label>GitHub Username / Organization</label>
+<input id="owner" placeholder="username">
+</div>
+<div class="field">
+<label>Repository Name</label>
+<input id="repo" placeholder="my-project">
+</div>
+</div>
+<div class="field">
+<label>Target Branch</label>
+<input id="branch" value="main">
+<div class="hint">Example: main, master, development</div>
+</div>
+<div class="field" style="margin-bottom:0">
+<label>Commit Message</label>
+<input id="message" value="Deploy project via GitDeploy">
+</div>
+</div>
+
+<div class="card">
+<div class="section-title">03 / Upload Project</div>
+<div class="upload" id="dropzone">
+<div class="cloud">☁️</div>
+<strong>Drop your ZIP or project files here</strong>
+<p>ZIP / HTML / CSS / JS / Images / Other files</p>
+<div class="upload-actions">
+<button class="btn btn-secondary" id="zipBtn" type="button">Choose ZIP</button>
+<button class="btn btn-secondary" id="folderBtn" type="button">Choose Folder</button>
+</div>
+</div>
+<input type="file" id="zipInput" accept=".zip,application/zip" hidden>
+<input type="file" id="folderInput" webkitdirectory multiple hidden>
+<div class="file-list" id="fileList">
+<div class="file-head"><strong id="fileCount">0 files</strong><span id="totalSize">0 MB</span></div>
+<div class="file-items" id="fileItems"></div>
+</div>
+</div>
+
+<div class="card">
+<div class="section-title">04 / Deployment</div>
+<button class="btn btn-primary btn-full" id="deployBtn" disabled>↑ &nbsp; Deploy to GitHub</button>
+<div class="progress-wrap" id="progressWrap">
+<div class="progress-info"><span id="progressText">Preparing...</span><strong id="progressPercent">0%</strong></div>
+<div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+</div>
+<div class="result" id="result">
+<strong style="color:#49d9a4">✓ Deployment completed!</strong>
+<p style="font-size:12px;color:#b4c9bf">Your files have been committed successfully.</p>
+<a id="repoLink" href="#" target="_blank" rel="noopener">Open GitHub Repository ↗</a>
+</div>
+<div class="warning">⚠️ This tool modifies the selected GitHub branch. Existing files with matching paths will be overwritten. Files not included in your upload will remain untouched. Your token is kept in browser memory and is not saved. Never use this page on an untrusted website.</div>
+</div>
+
+<div class="card">
+<div class="section-title">05 / Deployment Log</div>
+<div class="log" id="log">
+<span class="log-line info">[GitDeploy] System initialized.</span>
+<span class="log-line">Waiting for project files...</span>
+</div>
+</div>
+<footer>GitDeploy · Powered by GitHub REST API</footer>
+</div>
+
+<script>
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+const MAX_FILES=1000,MAX_BYTES=20*1024*1024;
+let files=[],busy=false;
+
+function log(message,type=""){
+const line=document.createElement("span");
+line.className="log-line "+type;
+line.textContent="["+new Date().toLocaleTimeString()+"] "+message;
+$("log").appendChild(line);
+$("log").scrollTop=$("log").scrollHeight;
+}
+function setStatus(message){$("status").textContent="● "+message}
+function setProgress(percent,message){
+$("progressWrap").style.display="block";
+$("progressFill").style.width=percent+"%";
+$("progressPercent").textContent=Math.round(percent)+"%";
+$("progressText").textContent=message;
+}
+function sizeText(n){return n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(2)+" MB"}
+function cleanPath(path){
+path=String(path).replace(/\\/g,"/").replace(/^\/+/,"");
+const parts=path.split("/");
+if(!path||parts.some(p=>p===".."||p==="."||p===""))throw new Error("Invalid file path: "+path);
+if(parts.some(p=>p===".git"))throw new Error(".git directory cannot be uploaded.");
+return path;
+}
+function showFiles(){
+$("fileList").style.display="block";
+$("fileCount").textContent=files.length+" files";
+$("totalSize").textContent=sizeText(files.reduce((n,f)=>n+f.file.size,0));
+$("fileItems").replaceChildren();
+files.forEach(item=>{
+const row=document.createElement("div");row.className="file-item";
+const name=document.createElement("span");name.textContent="📄 "+item.path;
+name.style.overflow="hidden";name.style.textOverflow="ellipsis";
+const size=document.createElement("span");size.className="file-size";size.textContent=sizeText(item.file.size);
+row.append(name,size);$("fileItems").appendChild(row);
+});
+$("deployBtn").disabled=files.length===0||busy;
+}
+function addFiles(inputFiles){
+try{
+const incoming=[];
+for(const file of inputFiles){
+let path=file.webkitRelativePath||file.name;
+if(inputFiles.length===1&&/\.zip$/i.test(file.name)){incoming.push({file,path:file.name,zip:true});}
+else{path=cleanPath(path);incoming.push({file,path});}
+}
+if(incoming.length===1&&incoming[0].zip){loadZip(incoming[0].file);return}
+const combined=[...files,...incoming],paths=new Set();
+for(const item of combined){if(paths.has(item.path))throw new Error("Duplicate path: "+item.path);paths.add(item.path)}
+if(combined.length>MAX_FILES)throw new Error("Maximum "+MAX_FILES+" files allowed.");
+if(combined.reduce((n,f)=>n+f.file.size,0)>MAX_BYTES)throw new Error("Total upload size exceeds 20 MB.");
+files=combined;$("result").style.display="none";showFiles();
+log(incoming.length+" files added.","success");
+}catch(e){log(e.message,"error");alert(e.message)}
+}
+async function loadZip(file){
+if(typeof JSZip==="undefined"){alert("ZIP library could not load. Check your internet connection.");return}
+try{
+log("Extracting ZIP...");
+const zip=await JSZip.loadAsync(file),extracted=[];
+for(const [name,entry] of Object.entries(zip.files)){
+if(entry.dir)continue;
+const path=cleanPath(name),blob=await entry.async("blob");
+const f=new File([blob],path.split("/").pop(),{type:blob.type});
+extracted.push({file:f,path});
+if(extracted.length>MAX_FILES)throw new Error("Too many files.");
+}
+const combined=[...files,...extracted],paths=new Set();
+for(const item of combined){if(paths.has(item.path))throw new Error("Duplicate path: "+item.path);paths.add(item.path)}
+if(combined.reduce((n,f)=>n+f.file.size,0)>MAX_BYTES)throw new Error("Total upload size exceeds 20 MB.");
+files=combined;showFiles();log("ZIP extracted: "+extracted.length+" files.","success");
+}catch(e){log("ZIP error: "+e.message,"error");alert(e.message)}
+}
+$("zipBtn").onclick=()=>$("zipInput").click();
+$("folderBtn").onclick=()=>$("folderInput").click();
+$("zipInput").onchange=e=>addFiles(e.target.files);
+$("folderInput").onchange=e=>addFiles(e.target.files);
+const dz=$("dropzone");
+dz.addEventListener("dragover",e=>{e.preventDefault();dz.classList.add("drag")});
+dz.addEventListener("dragleave",()=>dz.classList.remove("drag"));
+dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("drag");addFiles(e.dataTransfer.files)});
+
+async function api(path,method="GET",body=null){
+const token=$("token").value.trim();
+const response=await fetch("https://api.github.com/repos/"+encodeURIComponent($("owner").value.trim())+"/"+encodeURIComponent($("repo").value.trim())+path,{
+method,
+headers:{
+"Accept":"application/vnd.github+json",
+"Authorization":"Bearer "+token,
+"X-GitHub-Api-Version":"2022-11-28",
+...(body?{"Content-Type":"application/json"}:{})
+},
+body:body?JSON.stringify(body):undefined
+});
+const data=await response.json().catch(()=>({}));
+if(!response.ok){
+let message=data.message||"HTTP "+response.status;
+if(response.status===401)message="Invalid or expired GitHub token.";
+if(response.status===403)message+=" Check token permissions or API rate limits.";
+if(response.status===404)message+=" Check repository, branch and permissions.";
+if(response.status===409)message+=" The repository or branch may be empty.";
+if(response.status===422)message+=" Check file paths and branch settings.";
+throw new Error(message);
+}
+return data;
+}
+function base64(blob){
+return new Promise((resolve,reject)=>{
+const reader=new FileReader();
+reader.onload=()=>resolve(reader.result.split(",")[1]);
+reader.onerror=()=>reject(reader.error);
+reader.readAsDataURL(blob);
+});
+}
+async function upload(){
+if(busy)return;
+const token=$("token").value.trim(),owner=$("owner").value.trim(),repo=$("repo").value.trim(),branch=$("branch").value.trim(),message=$("message").value.trim()||"Deploy via GitDeploy";
+if(!token||!owner||!repo||!branch){alert("Please fill in all GitHub settings.");return}
+if(!/^[a-zA-Z0-9._-]+$/.test(owner)||!/^[a-zA-Z0-9._-]+$/.test(repo)||branch.startsWith("/")||branch.endsWith("/")||branch.includes("..")||branch.includes(" ")){alert("Please check owner, repository and branch names.");return}
+if(!files.length)return;
+busy=true;$("deployBtn").disabled=true;$("result").style.display="none";$("log").replaceChildren();setStatus("Deploying");setProgress(0,"Connecting to GitHub...");log("Starting deployment.","info");
+try{
+// Get branch
+log("Checking repository branch...");
+const refPath="/git/ref/heads/"+branch.split("/").map(encodeURIComponent).join("/");
+const ref=await api(refPath),parentSha=ref.object.sha;
+// Get commit and base tree
+log("Reading current commit...");
+const parent=await api("/git/commits/"+parentSha),baseTree=parent.tree.sha;
+// Create blobs
+const treeEntries=[];let completed=0;
+log("Uploading "+files.length+" file blobs...");
+for(let i=0;i<files.length;i+=3){
+const batch=files.slice(i,i+3);
+const results=await Promise.all(batch.map(async item=>{
+const encoded=await base64(item.file);
+const blob=await api("/git/blobs","POST",{content:encoded,encoding:"base64"});
+return{path:item.path,mode:"100644",type:"blob",sha:blob.sha};
+}));
+treeEntries.push(...results);completed+=batch.length;
+setProgress(5+70*completed/files.length,"Uploading files ("+completed+"/"+files.length+")");
+log("Uploaded "+completed+"/"+files.length+" blobs.","success");
+}
+// Create tree
+log("Creating Git tree...");setProgress(80,"Creating Git tree...");
+const tree=await api("/git/trees","POST",{base_tree:baseTree,tree:treeEntries});
+// Create commit
+log("Creating commit...");setProgress(88,"Creating commit...");
+const commit=await api("/git/commits","POST",{message,tree:tree.sha,parents:[parentSha]});
+// Update branch, no force
+log("Updating branch reference...");setProgress(95,"Updating branch...");
+await api("/git/refs/heads/"+branch.split("/").map(encodeURIComponent).join("/"),"PATCH",{sha:commit.sha,force:false});
+setProgress(100,"Deployment complete!");setStatus("Success");
+log("Deployment successful!","success");log("Commit: "+commit.sha,"success");
+const url="https://github.com/"+owner+"/"+repo;
+$("repoLink").href=url;$("repoLink").textContent=url+" ↗";$("result").style.display="block";
+}catch(e){
+setStatus("Failed");log("ERROR: "+e.message,"error");setProgress(100,"Deployment failed");
+alert("Deployment failed:\n"+e.message+"\n\nCheck the deployment log for details.");
+}finally{busy=false;$("deployBtn").disabled=files.length===0}
+}
+$("deployBtn").onclick=upload;
+})();
+</script>
+</body>
+</html>
